@@ -124,7 +124,9 @@ So a forkable actor needs:
 4. A worker call that runs `runsc timetravel <id> fork`, and `-branch` on
    exec, kill and wait.
 5. API: create, list and delete branches of an actor.
-6. In TimeTravelContainer: `port-forward` for a sandbox with no root container.
+6. In TimeTravelContainer: `port-forward` for a sandbox with no root container
+   ([NVlabs/TimeTravelContainer#6](https://github.com/NVlabs/TimeTravelContainer/issues/6)).
+   Until then a forkable actor has one container, run as the sandbox's root.
 
 All of it sits behind a preview gate and is off unless a template asks for it.
 
