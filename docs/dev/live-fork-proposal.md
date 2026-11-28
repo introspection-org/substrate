@@ -134,6 +134,9 @@ All of it sits behind a preview gate and is off unless a template asks for it.
   Sentry reports or enforces this per branch.
 - **Crashes.** A Sentry crash takes every branch. The actor's status needs to
   say so.
+- **How many.** The [threat model](../security/threat-model.md) lists a
+  fork-bomb equivalent (T-33) and limits the child actors of an actor. Branches
+  need a limit per actor too.
 - **Falling back.** When a fork is refused for lack of memory, or the runtime
   cannot fork, the caller can use `CreateTag` and `source_tag`. One call that
   picks for the caller would return branches in one case and actors in the
