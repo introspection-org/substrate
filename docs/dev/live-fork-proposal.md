@@ -129,6 +129,26 @@ That is about 40% less throughput inbound and half a millisecond more per
 request. The outbound numbers vary too much between runs to say more than
 that it is slower.
 
+We then patched the worker of an older Substrate revision (`ed6d2a1`, about
+220 lines) to launch an actor this way, and ran it on kind:
+
+- The golden snapshot, resume, a request through the router, suspend and
+  resume from the actor's own snapshot pass.
+- A live actor forked with `runsc timetravel _pause fork` in 39 ms. A
+  forwarder for the branch answered an HTTP request with the branch's state,
+  and the parent's forwarder with the parent's.
+
+The patch showed three things the probes had not:
+
+- A subcontainer takes its configuration from `runsc start`, so the flags go
+  on `start` as well as `create` and `restore`.
+- On `--network=ttc` runsc leaves the Sentry in the network namespace of the
+  command that boots it. The worker has to run that command inside the actor's
+  namespace, or the Sentry dials out from the worker pod and skips the actor's
+  egress path.
+- The worker cannot bind a port below 1024 in the actor's namespace. The
+  forwarders listen on high ports and the worker's dialer maps to them.
+
 So a forkable actor needs:
 
 1. A `SandboxConfig` version that says its runtime can fork.
