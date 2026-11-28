@@ -110,8 +110,23 @@ like `ateworker-gvisor` builds them:
 | Destroy a branch that wrote 200 MiB and left a process running | Its processes are gone and the host gets the 200 MiB back |
 | Destroy `main` while two branches run | The branches keep running with their own state |
 | Destroy the last branch | Refused. `runsc delete` on the sandbox removes it, and no host process or memory is left. |
+| Three branches write 150 MiB each of tmpfs under a 512 MiB cgroup limit | The host kills the Sentry at the limit. `main` and every branch are lost. |
+| A process in one branch allocates without bound under the same limit | The host kills that process. `main` and the branch keep running. Its memory stays charged to the cgroup. |
+| Restore upstream `runsc`'s image under TimeTravelContainer, and the reverse | Both refuse with an error that names the mismatch. Each restores its own. |
 | `runsc checkpoint` on a sandbox with a branch, then restore | Only `main` comes back. No error. |
 | `runsc timetravel <id> checkpoint <branch>`, then restore the image as a new sandbox | The new sandbox holds the branch's state. The branch stops; `main` keeps running. |
+
+The forkable network costs some speed. A peer on the veth and the guest each
+download 256 MiB; the peer also makes 300 small requests:
+
+| Path | Into the guest | Small request, p50 / p99 | Out of the guest |
+| --- | --- | --- | --- |
+| Upstream gVisor, `--network=sandbox` on the veth | 2.3 to 2.7 GB/s | 3.4 ms / 6 ms | 0.9 to 1.3 GB/s |
+| `--network=ttc --ttc-network-nat` with `port-forward` | 1.4 to 1.7 GB/s | 3.9 ms / 8 ms | 0.5 to 1.0 GB/s |
+
+That is about 40% less throughput inbound and half a millisecond more per
+request. The outbound numbers vary too much between runs to say more than
+that it is slower.
 
 So a forkable actor needs:
 
@@ -140,9 +155,14 @@ All of it sits behind a preview gate and is off unless a template asks for it.
   comes back as its own actor, without the shared memory. What an actor does
   with its branches on suspend, and how long a branch may live, are still to
   decide.
-- **Memory limit.** Branches share the actor's limit. A parent with a lot of
-  state and many writing branches can reach it. We have not looked at how the
-  Sentry reports or enforces this per branch.
+- **Memory limit.** Branches share the actor's limit, and what happens at the
+  limit depends on what holds the memory. A runaway process is killed alone.
+  Memory in the Sentry's own file systems, such as tmpfs, gets the Sentry
+  killed and every branch with it. So a fork has to be refused when the
+  actor is close to its limit, and a branch's writes have to count against a
+  budget. The runtime reports private and shared bytes per branch, which is
+  what such a check would read. TimeTravelContainer's `--sentry-oom-kill`
+  needs cgroup v2 and was not tested here.
 - **Crashes.** A Sentry crash takes every branch. The actor's status needs to
   say so.
 - **Cleaning up.** Branches are not host processes. They live in the one
@@ -164,9 +184,9 @@ All of it sits behind a preview gate and is off unless a template asks for it.
   the security review needed to isolate hostile tenants. Using it makes a
   modified gVisor the sandbox boundary for the actors that opt in. That needs
   the maintainers' agreement and probably a review of its changes.
-- **Snapshot compatibility.** We expect snapshots from upstream `runsc` and
-  from TimeTravelContainer not to restore under each other. `sandboxRuntime`
-  already keeps a restore on a compatible worker.
+- **Snapshot compatibility.** Settled: neither runtime restores the other's
+  image, and both say why. A forkable `SandboxConfig` version needs its own
+  `sandboxRuntime` version so a restore is never tried on the wrong one.
 
 ## Steps
 
