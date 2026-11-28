@@ -107,6 +107,9 @@ like `ateworker-gvisor` builds them:
 | Fork on the actor's veth (`--network=sandbox`) | Refused: a fork is allowed only on `--network=none` and `--network=ttc` |
 | `--network=ttc --ttc-network-nat` inside a namespace wired like an actor's, one `runsc port-forward -branch` listener per branch | A peer on the veth reaches the parent and the branch on separate ports. Both dial out through the veth. |
 | The same with `-no-root-container` | The fork and egress work. `port-forward` refuses the container because it looks for the kernel's init process. |
+| Destroy a branch that wrote 200 MiB and left a process running | Its processes are gone and the host gets the 200 MiB back |
+| Destroy `main` while two branches run | The branches keep running with their own state |
+| Destroy the last branch | Refused. `runsc delete` on the sandbox removes it, and no host process or memory is left. |
 | `runsc checkpoint` on a sandbox with a branch, then restore | Only `main` comes back. No error. |
 | `runsc timetravel <id> checkpoint <branch>`, then restore the image as a new sandbox | The new sandbox holds the branch's state. The branch stops; `main` keeps running. |
 
@@ -140,6 +143,10 @@ All of it sits behind a preview gate and is off unless a template asks for it.
   Sentry reports or enforces this per branch.
 - **Crashes.** A Sentry crash takes every branch. The actor's status needs to
   say so.
+- **Cleaning up.** Branches are not host processes. They live in the one
+  Sentry, so deleting the sandbox removes all of them. Nothing in the runtime
+  removes a branch that is idle or forgotten. Substrate has to: a lifetime
+  per branch, and `DeleteActor` deleting the sandbox.
 - **How many.** The [threat model](../security/threat-model.md) lists a
   fork-bomb equivalent (T-33) and limits the child actors of an actor. Branches
   need a limit per actor too.
