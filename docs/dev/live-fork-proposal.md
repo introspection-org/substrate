@@ -138,6 +138,21 @@ We then patched the worker of an older Substrate revision (`ed6d2a1`, about
   forwarder for the branch answered an HTTP request with the branch's state,
   and the parent's forwarder with the parent's.
 
+The same patch lets a request through the router fork the actor and reach a
+branch, using two headers the worker's ingress reads in place of an API call.
+Three parents with four branches each, p50, beside the tag path on the same
+install:
+
+| State | Live: fork | Live: branch's first answer | Tag: branch's first answer | Tag: parent down |
+| --- | --- | --- | --- | --- |
+| 0 MiB | 0.07 s | 0.12 s | 0.20 s | 0.36 s |
+| 64 MiB | 0.07 s | 0.12 s | 0.37 s | 1.21 s |
+| 256 MiB | 0.07 s | 0.13 s | 0.79 s | 2.31 s |
+
+Each branch read the parent's state, wrote its own, and left the parent's as
+it was. The parent was never suspended. Four branches fit on the parent's
+worker, where the tag path ran out of workers at the fourth.
+
 The patch showed three things the probes had not:
 
 - A subcontainer takes its configuration from `runsc start`, so the flags go
