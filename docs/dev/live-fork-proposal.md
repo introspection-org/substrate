@@ -107,6 +107,7 @@ like `ateworker-gvisor` builds them:
 | Fork on the actor's veth (`--network=sandbox`) | Refused: a fork is allowed only on `--network=none` and `--network=ttc` |
 | `--network=ttc --ttc-network-nat` inside a namespace wired like an actor's, one `runsc port-forward -branch` listener per branch | A peer on the veth reaches the parent and the branch on separate ports. Both dial out through the veth. |
 | The same with `-no-root-container` | The fork and egress work. `port-forward` refuses the container because it looks for the kernel's init process. |
+| The same with a root container that only sleeps and the workload as a subcontainer, each naming its own console | Works: the parent and the branch answer on their ports and both dial out |
 | Destroy a branch that wrote 200 MiB and left a process running | Its processes are gone and the host gets the 200 MiB back |
 | Destroy `main` while two branches run | The branches keep running with their own state |
 | Destroy the last branch | Refused. `runsc delete` on the sandbox removes it, and no host process or memory is left. |
@@ -139,9 +140,12 @@ So a forkable actor needs:
 4. A worker call that runs `runsc timetravel <id> fork`, and `-branch` on
    exec, kill and wait.
 5. API: create, list and delete branches of an actor.
-6. In TimeTravelContainer: `port-forward` for a sandbox with no root container
+6. A root container in the sandbox. `ateworker-gvisor` creates the sandbox
+   with `-no-root-container`, and `port-forward` refuses that. A forkable
+   actor's sandbox gets a root container that only sleeps, and each container
+   names its own console. This goes away if TimeTravelContainer accepts a
+   sandbox with no root container
    ([NVlabs/TimeTravelContainer#6](https://github.com/NVlabs/TimeTravelContainer/issues/6)).
-   Until then a forkable actor has one container, run as the sandbox's root.
 
 All of it sits behind a preview gate and is off unless a template asks for it.
 
