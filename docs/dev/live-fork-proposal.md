@@ -107,6 +107,8 @@ like `ateworker-gvisor` builds them:
 | Fork on the actor's veth (`--network=sandbox`) | Refused: a fork is allowed only on `--network=none` and `--network=ttc` |
 | `--network=ttc --ttc-network-nat` inside a namespace wired like an actor's, one `runsc port-forward -branch` listener per branch | A peer on the veth reaches the parent and the branch on separate ports. Both dial out through the veth. |
 | The same with `-no-root-container` | The fork and egress work. `port-forward` refuses the container because it looks for the kernel's init process. |
+| `runsc checkpoint` on a sandbox with a branch, then restore | Only `main` comes back. No error. |
+| `runsc timetravel <id> checkpoint <branch>`, then restore the image as a new sandbox | The new sandbox holds the branch's state. The branch stops; `main` keeps running. |
 
 So a forkable actor needs:
 
@@ -125,10 +127,14 @@ All of it sits behind a preview gate and is off unless a template asks for it.
 
 ## Open questions
 
-- **Suspend.** We have not tested a checkpoint of a sandbox that has
-  branches. Until that works, an actor with branches cannot be suspended,
-  which costs density for as long as branches exist. Branches may need to be
-  short-lived, or saved one by one.
+- **Suspend.** `runsc checkpoint` on a sandbox with branches saves `main` and
+  drops the branches without an error. `runsc timetravel <id> checkpoint
+  <branch>` saves one branch as an ordinary image, and that image restores as
+  its own sandbox with the branch's state. The branch stops once it is saved.
+  So a suspend has to save or discard each branch first, and a saved branch
+  comes back as its own actor, without the shared memory. What an actor does
+  with its branches on suspend, and how long a branch may live, are still to
+  decide.
 - **Memory limit.** Branches share the actor's limit. A parent with a lot of
   state and many writing branches can reach it. We have not looked at how the
   Sentry reports or enforces this per branch.
