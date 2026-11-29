@@ -70,6 +70,18 @@ func ValidateSuspendActorRequest(ctx context.Context, req *ateapi.SuspendActorRe
 	return Validate_SuspendActorRequest(ctx, op, nil, req, nil)
 }
 
+func ValidateForkActorRequest(ctx context.Context, req *ateapi.ForkActorRequest) field.ErrorList {
+	// Call the generated validation.
+	op := MakeCreateOp(ctx)
+	return Validate_ForkActorRequest(ctx, op, nil, req, nil)
+}
+
+func ValidateDeleteActorBranchRequest(ctx context.Context, req *ateapi.DeleteActorBranchRequest) field.ErrorList {
+	// Call the generated validation.
+	op := MakeCreateOp(ctx)
+	return Validate_DeleteActorBranchRequest(ctx, op, nil, req, nil)
+}
+
 func ValidateRevertActorRequest(ctx context.Context, req *ateapi.RevertActorRequest) field.ErrorList {
 	// Call the generated validation.
 	op := MakeCreateOp(ctx)

@@ -250,6 +250,14 @@ var defaultRPCPermissions = map[string]rpcRule{
 	ateapi.Control_RevertActor_FullMethodName: rule(checksOf(func(r *ateapi.RevertActorRequest) ([]check, field.ErrorList) {
 		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
 	})),
+	// A branch is the actor's state, and forking is an editor's act as a revert
+	// is. can_resume also admits the ingress router, which must not fork.
+	ateapi.Control_ForkActor_FullMethodName: rule(checksOf(func(r *ateapi.ForkActorRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
+	})),
+	ateapi.Control_DeleteActorBranch_FullMethodName: rule(checksOf(func(r *ateapi.DeleteActorBranchRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
+	})),
 
 	// Actor egress policies.
 	ateapi.Control_GetActorEgressPolicy_FullMethodName: rule(checksOf(func(r *ateapi.GetActorEgressPolicyRequest) ([]check, field.ErrorList) {

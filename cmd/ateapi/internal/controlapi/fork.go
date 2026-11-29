@@ -1,0 +1,94 @@
+// Copyright 2026 The Agent Substrate Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package controlapi
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"go.ate.dev/substrate/api/ateapi/v1"
+	"go.ate.dev/substrate/cmd/ateapi/internal/apivalidation"
+	"go.ate.dev/substrate/cmd/ateapi/internal/store"
+	"go.ate.dev/substrate/internal/apierror"
+	"go.ate.dev/substrate/internal/preview"
+	"go.ate.dev/substrate/internal/proto/ateletpb"
+	"go.ate.dev/substrate/internal/resources"
+)
+
+// runningActorAtelet returns the atelet of the node a RUNNING actor is on,
+// with the actor. A branch exists only in a running sandbox, so there is
+// nothing to do for an actor in any other state.
+func (s *RPCService) runningActorAtelet(ctx context.Context, ref *ateapi.ObjectRef) (ateletpb.AteletClient, *ateapi.Actor, error) {
+	if !preview.IsEnabledFor(ctx, preview.GateLiveFork) {
+		return nil, nil, apierror.FailedPrecondition("branches require the %s preview gate to be enabled on the server and the client to opt in to preview features (kubectl ate --preview, or the %s header)", preview.GateLiveFork, preview.Header)
+	}
+	actorRef := resources.ActorRefFromObjectRef(ref)
+	setSpanActorRefAttributes(ctx, actorRef)
+
+	actor, err := s.impl.GetActor(ctx, actorRef)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil, apierror.NotFound("Actor %s not found", actorRef).WithCause(err)
+	} else if err != nil {
+		return nil, nil, fmt.Errorf("while retrieving actor: %w", err)
+	}
+	if state := actor.GetStatus().GetState(); state != ateapi.ActorState_ACTOR_STATE_RUNNING {
+		return nil, nil, apierror.FailedPrecondition("Actor %s is %s, and only a RUNNING actor has branches", actorRef, state)
+	}
+	nodeName := actor.GetStatus().GetWorkerAssignment().GetNodeName()
+	conn, err := s.dialer.DialForAteletOnNode(nodeName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("while getting atelet conn for node %q: %w", nodeName, err)
+	}
+	return ateletpb.NewAteletClient(conn), actor, nil
+}
+
+// ForkActor makes a branch of a running actor inside its sandbox.
+func (s *RPCService) ForkActor(ctx context.Context, req *ateapi.ForkActorRequest) (*ateapi.ForkActorResponse, error) {
+	if errs := apivalidation.ValidateForkActorRequest(ctx, req); len(errs) > 0 {
+		return nil, resources.ToAPIError(errs)
+	}
+	client, actor, err := s.runningActorAtelet(ctx, req.GetActor())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := client.Fork(ctx, &ateletpb.ForkRequest{
+		WorkerPodUid: actor.GetStatus().GetWorkerAssignment().GetWorkerPodUid(),
+		ActorUid:     actor.GetMetadata().GetUid(),
+		Branch:       req.GetBranch(),
+	}); err != nil {
+		return nil, err
+	}
+	return &ateapi.ForkActorResponse{}, nil
+}
+
+// DeleteActorBranch ends a branch that ForkActor made.
+func (s *RPCService) DeleteActorBranch(ctx context.Context, req *ateapi.DeleteActorBranchRequest) (*ateapi.DeleteActorBranchResponse, error) {
+	if errs := apivalidation.ValidateDeleteActorBranchRequest(ctx, req); len(errs) > 0 {
+		return nil, resources.ToAPIError(errs)
+	}
+	client, actor, err := s.runningActorAtelet(ctx, req.GetActor())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := client.DeleteBranch(ctx, &ateletpb.DeleteBranchRequest{
+		WorkerPodUid: actor.GetStatus().GetWorkerAssignment().GetWorkerPodUid(),
+		ActorUid:     actor.GetMetadata().GetUid(),
+		Branch:       req.GetBranch(),
+	}); err != nil {
+		return nil, err
+	}
+	return &ateapi.DeleteActorBranchResponse{}, nil
+}

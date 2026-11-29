@@ -57,6 +57,24 @@ service Control {
     option (method).resource = "Actor";
   }
 
+  // Fork a running actor: make a branch, a copy of the actor's running state
+  // inside its own sandbox. A branch has the actor's identity and egress
+  // policy, is reached with the Ate-Target-Branch request header, lives at
+  // most 10 minutes, and is ended when the actor is suspended. Only an actor
+  // on a SandboxConfig version with liveFork can be forked.
+  //
+  // +ate:preview=LiveFork
+  rpc ForkActor(ForkActorRequest) returns (ForkActorResponse) {
+    option (method).resource = "Actor";
+  }
+
+  // Delete a branch that ForkActor made.
+  //
+  // +ate:preview=LiveFork
+  rpc DeleteActorBranch(DeleteActorBranchRequest) returns (DeleteActorBranchResponse) {
+    option (method).resource = "Actor";
+  }
+
   // Delete an actor. A running actor's workload is terminated, its volumes
   // detached, and its worker released before the record is removed.
   rpc DeleteActor(DeleteActorRequest) returns (Actor) {
@@ -1881,6 +1899,38 @@ message RevertActorRequest {
   // +k8s:subfield(atespace)=+k8s:required
   ObjectRef actor = 1;
 }
+
+// ForkActorRequest names the Actor to fork and the branch to make.
+message ForkActorRequest {
+  // actor to fork. It must be RUNNING.
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // branch is the new branch's name, unique among the Actor's branches.
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+}
+
+// ForkActorResponse is empty: the branch exists when the call returns.
+message ForkActorResponse {}
+
+// DeleteActorBranchRequest names a branch of an Actor.
+message DeleteActorBranchRequest {
+  // actor that has the branch.
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // branch to delete.
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+}
+
+// DeleteActorBranchResponse is empty.
+message DeleteActorBranchResponse {}
 
 // RevertActorResponse holds the reverted Actor.
 message RevertActorResponse {

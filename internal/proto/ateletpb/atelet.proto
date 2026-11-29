@@ -513,7 +513,50 @@ service Atelet {
   // Terminate tells atelet to terminate/kill any running workload for an actor,
   // unmount its volumes, and clean up actor state on the node.
   rpc Terminate(TerminateRequest) returns (TerminateResponse) {}
+
+  // Fork forks a branch from the main branch of a running actor's sandbox, on
+  // a sandbox version with liveFork.
+  rpc Fork(ForkRequest) returns (ForkResponse) {}
+
+  // DeleteBranch destroys a branch that Fork made.
+  rpc DeleteBranch(DeleteBranchRequest) returns (DeleteBranchResponse) {}
 }
+
+message ForkRequest {
+  // The UID of the worker pod whose worker hosts the actor.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+
+  // The new branch's name, unique among the actor's branches.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 3;
+}
+
+message ForkResponse {}
+
+message DeleteBranchRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 3;
+}
+
+message DeleteBranchResponse {}
 
 message TerminateRequest {
   // The UID of the worker pod whose the worker hosts the actor. If unset, atelet
