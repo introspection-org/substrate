@@ -508,7 +508,12 @@ type RunWorkloadRequest struct {
 	//
 	// +k8s:optional
 	// +k8s:format=k8s-uuid
-	ExecutionUid  string `protobuf:"bytes,13,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
+	ExecutionUid string `protobuf:"bytes,13,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
+	// Run the sandbox so that the runtime can fork it. Only for a gVisor
+	// runtime that can; see SandboxVersionConfig.liveFork.
+	//
+	// +k8s:optional
+	LiveFork      bool `protobuf:"varint,14,opt,name=live_fork,json=liveFork,proto3" json:"live_fork,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -625,6 +630,13 @@ func (x *RunWorkloadRequest) GetExecutionUid() string {
 		return x.ExecutionUid
 	}
 	return ""
+}
+
+func (x *RunWorkloadRequest) GetLiveFork() bool {
+	if x != nil {
+		return x.LiveFork
+	}
+	return false
 }
 
 // EgressGateway configures tunneled egress for one actor activation.
@@ -1617,7 +1629,12 @@ type RestoreWorkloadRequest struct {
 	//
 	// +k8s:optional
 	// +k8s:format=k8s-uuid
-	ExecutionUid  string `protobuf:"bytes,15,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
+	ExecutionUid string `protobuf:"bytes,15,opt,name=execution_uid,json=executionUid,proto3" json:"execution_uid,omitempty"`
+	// As RunWorkloadRequest.live_fork. It must match what the snapshot was taken
+	// with.
+	//
+	// +k8s:optional
+	LiveFork      bool `protobuf:"varint,16,opt,name=live_fork,json=liveFork,proto3" json:"live_fork,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1748,6 +1765,13 @@ func (x *RestoreWorkloadRequest) GetExecutionUid() string {
 		return x.ExecutionUid
 	}
 	return ""
+}
+
+func (x *RestoreWorkloadRequest) GetLiveFork() bool {
+	if x != nil {
+		return x.LiveFork
+	}
+	return false
 }
 
 type RestoreWorkloadResponse struct {
@@ -2192,7 +2216,7 @@ const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	"\x04spec\x18\a \x01(\v2\x17.ateworker.WorkloadSpecR\x04spec\x123\n" +
 	"\n" +
 	"actor_dirs\x18\b \x01(\v2\x14.ateworker.ActorDirsR\tactorDirs\"\x1b\n" +
-	"\x19TerminateWorkloadResponse\"\xbe\x05\n" +
+	"\x19TerminateWorkloadResponse\"\xdb\x05\n" +
 	"\x12RunWorkloadRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
 	"\n" +
@@ -2209,7 +2233,8 @@ const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	" \x01(\v2\x1f.ateworker.ResourceRequirementsR\tresources\x123\n" +
 	"\n" +
 	"actor_dirs\x18\f \x01(\v2\x14.ateworker.ActorDirsR\tactorDirs\x12#\n" +
-	"\rexecution_uid\x18\r \x01(\tR\fexecutionUid\x1aD\n" +
+	"\rexecution_uid\x18\r \x01(\tR\fexecutionUid\x12\x1b\n" +
+	"\tlive_fork\x18\x0e \x01(\bR\bliveFork\x1aD\n" +
 	"\x16RuntimeAssetPathsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x11\n" +
@@ -2271,7 +2296,7 @@ const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	"actor_dirs\x18\t \x01(\v2\x14.ateworker.ActorDirsR\tactorDirs\"s\n" +
 	"\x1aCheckpointWorkloadResponse\x12%\n" +
 	"\x0esnapshot_files\x18\x01 \x03(\tR\rsnapshotFiles\x12.\n" +
-	"\x13data_snapshot_files\x18\x02 \x03(\tR\x11dataSnapshotFiles\"\xb1\x06\n" +
+	"\x13data_snapshot_files\x18\x02 \x03(\tR\x11dataSnapshotFiles\"\xce\x06\n" +
 	"\x16RestoreWorkloadRequest\x12\x1a\n" +
 	"\batespace\x18\x01 \x01(\tR\batespace\x12\x1d\n" +
 	"\n" +
@@ -2290,7 +2315,8 @@ const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	"\n" +
 	"actor_dirs\x18\r \x01(\v2\x14.ateworker.ActorDirsR\tactorDirs\x120\n" +
 	"\x14preserve_restore_dir\x18\x0e \x01(\bR\x12preserveRestoreDir\x12#\n" +
-	"\rexecution_uid\x18\x0f \x01(\tR\fexecutionUid\x1aD\n" +
+	"\rexecution_uid\x18\x0f \x01(\tR\fexecutionUid\x12\x1b\n" +
+	"\tlive_fork\x18\x10 \x01(\bR\bliveFork\x1aD\n" +
 	"\x16RuntimeAssetPathsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x11\n" +

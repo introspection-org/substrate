@@ -213,6 +213,7 @@ func recordForArch(cfg *atev1.SandboxConfig, ver *atev1.SandboxVersionConfig) (*
 	rec := &sandboxAssetsRecord{
 		SandboxClass: string(cfg.Spec.SandboxClass),
 		Assets:       make(map[string]assetEntry, len(files)),
+		LiveFork:     ver.LiveFork != nil && *ver.LiveFork,
 	}
 	for name, f := range files {
 		rec.Assets[name] = assetEntry{URL: f.URL, SHA256: f.SHA256}
@@ -512,11 +513,15 @@ func runRunscCPUFeatures(ctx context.Context, runscPath string) ([]string, error
 // bundleHash is the sandbox_bundle_hash of a version: a sha256 over one
 // sorted "asset/<name>=<sha256>" line per asset. Version names and URLs are
 // left out, so the same binaries under another name or in another bucket are
-// the same runtime.
+// the same runtime. A version with liveFork adds a line: its sandboxes run
+// with other flags, and their snapshots do not restore without them.
 func bundleHash(rec *sandboxAssetsRecord) string {
-	lines := make([]string, 0, len(rec.Assets))
+	lines := make([]string, 0, len(rec.Assets)+1)
 	for name, a := range rec.Assets {
 		lines = append(lines, "asset/"+name+"="+a.SHA256)
+	}
+	if rec.LiveFork {
+		lines = append(lines, "option/liveFork=true")
 	}
 	slices.Sort(lines)
 	sum := sha256.Sum256([]byte(strings.Join(lines, "\n")))

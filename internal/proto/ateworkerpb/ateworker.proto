@@ -252,6 +252,12 @@ message RunWorkloadRequest {
   // +k8s:optional
   // +k8s:format=k8s-uuid
   string execution_uid = 13;
+
+  // Run the sandbox so that the runtime can fork it. Only for a gVisor
+  // runtime that can; see SandboxVersionConfig.liveFork.
+  //
+  // +k8s:optional
+  bool live_fork = 14;
 }
 
 // EgressGateway configures tunneled egress for one actor activation.
@@ -583,6 +589,12 @@ message RestoreWorkloadRequest {
   // +k8s:optional
   // +k8s:format=k8s-uuid
   string execution_uid = 15;
+
+  // As RunWorkloadRequest.live_fork. It must match what the snapshot was taken
+  // with.
+  //
+  // +k8s:optional
+  bool live_fork = 16;
 }
 
 message RestoreWorkloadResponse {
