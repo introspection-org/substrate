@@ -40,7 +40,7 @@ const (
 	Control_ResumeActor_FullMethodName                = "/substrate.ateapi.v1.Control/ResumeActor"
 	Control_RevertActor_FullMethodName                = "/substrate.ateapi.v1.Control/RevertActor"
 	Control_ForkActor_FullMethodName                  = "/substrate.ateapi.v1.Control/ForkActor"
-	Control_DeleteActorBranch_FullMethodName          = "/substrate.ateapi.v1.Control/DeleteActorBranch"
+	Control_DiscardActorBranch_FullMethodName         = "/substrate.ateapi.v1.Control/DiscardActorBranch"
 	Control_DeleteActor_FullMethodName                = "/substrate.ateapi.v1.Control/DeleteActor"
 	Control_GetActorEgressPolicy_FullMethodName       = "/substrate.ateapi.v1.Control/GetActorEgressPolicy"
 	Control_CreateActorEgressPolicy_FullMethodName    = "/substrate.ateapi.v1.Control/CreateActorEgressPolicy"
@@ -109,10 +109,10 @@ type ControlClient interface {
 	//
 	// +ate:preview=LiveFork
 	ForkActor(ctx context.Context, in *ForkActorRequest, opts ...grpc.CallOption) (*ForkActorResponse, error)
-	// Delete a branch that ForkActor made.
+	// Discard a branch that ForkActor made.
 	//
 	// +ate:preview=LiveFork
-	DeleteActorBranch(ctx context.Context, in *DeleteActorBranchRequest, opts ...grpc.CallOption) (*DeleteActorBranchResponse, error)
+	DiscardActorBranch(ctx context.Context, in *DiscardActorBranchRequest, opts ...grpc.CallOption) (*DiscardActorBranchResponse, error)
 	// Delete an actor. A running actor's workload is terminated, its volumes
 	// detached, and its worker released before the record is removed.
 	DeleteActor(ctx context.Context, in *DeleteActorRequest, opts ...grpc.CallOption) (*Actor, error)
@@ -289,10 +289,10 @@ func (c *controlClient) ForkActor(ctx context.Context, in *ForkActorRequest, opt
 	return out, nil
 }
 
-func (c *controlClient) DeleteActorBranch(ctx context.Context, in *DeleteActorBranchRequest, opts ...grpc.CallOption) (*DeleteActorBranchResponse, error) {
+func (c *controlClient) DiscardActorBranch(ctx context.Context, in *DiscardActorBranchRequest, opts ...grpc.CallOption) (*DiscardActorBranchResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteActorBranchResponse)
-	err := c.cc.Invoke(ctx, Control_DeleteActorBranch_FullMethodName, in, out, cOpts...)
+	out := new(DiscardActorBranchResponse)
+	err := c.cc.Invoke(ctx, Control_DiscardActorBranch_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -689,10 +689,10 @@ type ControlServer interface {
 	//
 	// +ate:preview=LiveFork
 	ForkActor(context.Context, *ForkActorRequest) (*ForkActorResponse, error)
-	// Delete a branch that ForkActor made.
+	// Discard a branch that ForkActor made.
 	//
 	// +ate:preview=LiveFork
-	DeleteActorBranch(context.Context, *DeleteActorBranchRequest) (*DeleteActorBranchResponse, error)
+	DiscardActorBranch(context.Context, *DiscardActorBranchRequest) (*DiscardActorBranchResponse, error)
 	// Delete an actor. A running actor's workload is terminated, its volumes
 	// detached, and its worker released before the record is removed.
 	DeleteActor(context.Context, *DeleteActorRequest) (*Actor, error)
@@ -820,8 +820,8 @@ func (UnimplementedControlServer) RevertActor(context.Context, *RevertActorReque
 func (UnimplementedControlServer) ForkActor(context.Context, *ForkActorRequest) (*ForkActorResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ForkActor not implemented")
 }
-func (UnimplementedControlServer) DeleteActorBranch(context.Context, *DeleteActorBranchRequest) (*DeleteActorBranchResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeleteActorBranch not implemented")
+func (UnimplementedControlServer) DiscardActorBranch(context.Context, *DiscardActorBranchRequest) (*DiscardActorBranchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DiscardActorBranch not implemented")
 }
 func (UnimplementedControlServer) DeleteActor(context.Context, *DeleteActorRequest) (*Actor, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteActor not implemented")
@@ -1078,20 +1078,20 @@ func _Control_ForkActor_Handler(srv interface{}, ctx context.Context, dec func(i
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Control_DeleteActorBranch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeleteActorBranchRequest)
+func _Control_DiscardActorBranch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DiscardActorBranchRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(ControlServer).DeleteActorBranch(ctx, in)
+		return srv.(ControlServer).DiscardActorBranch(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: Control_DeleteActorBranch_FullMethodName,
+		FullMethod: Control_DiscardActorBranch_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(ControlServer).DeleteActorBranch(ctx, req.(*DeleteActorBranchRequest))
+		return srv.(ControlServer).DiscardActorBranch(ctx, req.(*DiscardActorBranchRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1780,8 +1780,8 @@ var Control_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Control_ForkActor_Handler,
 		},
 		{
-			MethodName: "DeleteActorBranch",
-			Handler:    _Control_DeleteActorBranch_Handler,
+			MethodName: "DiscardActorBranch",
+			Handler:    _Control_DiscardActorBranch_Handler,
 		},
 		{
 			MethodName: "DeleteActor",

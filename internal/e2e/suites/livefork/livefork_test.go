@@ -160,8 +160,8 @@ func TestForkActor(t *testing.T) {
 	}
 
 	// 4. A deleted branch stops answering, and the actor carries on.
-	if _, err := clients.SubstrateAPI.DeleteActorBranch(ctx, &ateapi.DeleteActorBranchRequest{Actor: actor, Branch: "one"}); err != nil {
-		t.Fatalf("DeleteActorBranch one: %v", err)
+	if _, err := clients.SubstrateAPI.DiscardActorBranch(ctx, &ateapi.DiscardActorBranchRequest{Actor: actor, Branch: "one"}); err != nil {
+		t.Fatalf("DiscardActorBranch one: %v", err)
 	}
 	if code := statusOf(t, ctx, rc, ref, "one"); code == http.StatusOK {
 		t.Errorf("deleted branch one still answers")

@@ -261,7 +261,7 @@ and have not been tested against a workload.
 2. Written, unit tested only: a `SandboxConfig` version declares a forkable
    runtime with `liveFork`, and `ateworker-gvisor` launches its actors on
    `--network=ttc` behind the `LiveFork` preview gate.
-3. Written, unit tested only: `ForkActor` and `DeleteActorBranch`, through
+3. Written, unit tested only: `ForkActor` and `DiscardActorBranch`, through
    ate-api, atelet and the worker. The worker holds the limits in the table
    above and ends branches before a checkpoint.
 4. Written, unit tested only: a request names a branch with

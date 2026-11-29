@@ -68,7 +68,7 @@ A `SandboxConfig` version with `liveFork: true` names a gVisor runtime that can 
 - The sandbox is not on the veth. A peer reaches a port of it through a `runsc port-forward` that the worker starts in the actor's namespace on first use.
 - Each container's output goes to a console inside the Sentry. The worker does not collect it yet, so the actor's containers log nothing.
 
-`ForkActor` makes a branch of a RUNNING actor on such a version: a copy of its running state inside the same sandbox, with the actor's identity and egress policy. A request reaches a branch with the `Ate-Target-Branch` header beside the actor's own routing. `DeleteActorBranch` ends one.
+`ForkActor` makes a branch of a RUNNING actor on such a version: a copy of its running state inside the same sandbox, with the actor's identity and egress policy. A request reaches a branch with the `Ate-Target-Branch` header beside the actor's own routing. `DiscardActorBranch` ends one.
 
 - An actor has at most 8 branches, and a branch is ended after 10 minutes.
 - An actor above half its memory limit is not forked. Branches share the limit.

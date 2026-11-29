@@ -196,9 +196,9 @@ func TestDefaultRPCPermissions(t *testing.T) {
 			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
 		},
 		{
-			name:       "DeleteActorBranch",
-			fullMethod: ateapi.Control_DeleteActorBranch_FullMethodName,
-			req:        &ateapi.DeleteActorBranchRequest{Actor: actorRef, Branch: "b0"},
+			name:       "DiscardActorBranch",
+			fullMethod: ateapi.Control_DiscardActorBranch_FullMethodName,
+			req:        &ateapi.DiscardActorBranchRequest{Actor: actorRef, Branch: "b0"},
 			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
 		},
 

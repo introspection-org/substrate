@@ -74,9 +74,9 @@ func (s *RPCService) ForkActor(ctx context.Context, req *ateapi.ForkActorRequest
 	return &ateapi.ForkActorResponse{}, nil
 }
 
-// DeleteActorBranch ends a branch that ForkActor made.
-func (s *RPCService) DeleteActorBranch(ctx context.Context, req *ateapi.DeleteActorBranchRequest) (*ateapi.DeleteActorBranchResponse, error) {
-	if errs := apivalidation.ValidateDeleteActorBranchRequest(ctx, req); len(errs) > 0 {
+// DiscardActorBranch ends a branch that ForkActor made.
+func (s *RPCService) DiscardActorBranch(ctx context.Context, req *ateapi.DiscardActorBranchRequest) (*ateapi.DiscardActorBranchResponse, error) {
+	if errs := apivalidation.ValidateDiscardActorBranchRequest(ctx, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
 	client, actor, err := s.runningActorAtelet(ctx, req.GetActor())
@@ -90,5 +90,5 @@ func (s *RPCService) DeleteActorBranch(ctx context.Context, req *ateapi.DeleteAc
 	}); err != nil {
 		return nil, err
 	}
-	return &ateapi.DeleteActorBranchResponse{}, nil
+	return &ateapi.DiscardActorBranchResponse{}, nil
 }

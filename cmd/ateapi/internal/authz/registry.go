@@ -255,7 +255,7 @@ var defaultRPCPermissions = map[string]rpcRule{
 	ateapi.Control_ForkActor_FullMethodName: rule(checksOf(func(r *ateapi.ForkActorRequest) ([]check, field.ErrorList) {
 		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
 	})),
-	ateapi.Control_DeleteActorBranch_FullMethodName: rule(checksOf(func(r *ateapi.DeleteActorBranchRequest) ([]check, field.ErrorList) {
+	ateapi.Control_DiscardActorBranch_FullMethodName: rule(checksOf(func(r *ateapi.DiscardActorBranchRequest) ([]check, field.ErrorList) {
 		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
 	})),
 

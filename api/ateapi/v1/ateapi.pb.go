@@ -5510,8 +5510,8 @@ func (*ForkActorResponse) Descriptor() ([]byte, []int) {
 	return file_api_ateapi_v1_ateapi_proto_rawDescGZIP(), []int{70}
 }
 
-// DeleteActorBranchRequest names a branch of an Actor.
-type DeleteActorBranchRequest struct {
+// DiscardActorBranchRequest names a branch of an Actor.
+type DiscardActorBranchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// actor that has the branch.
 	// +k8s:required
@@ -5525,20 +5525,20 @@ type DeleteActorBranchRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeleteActorBranchRequest) Reset() {
-	*x = DeleteActorBranchRequest{}
+func (x *DiscardActorBranchRequest) Reset() {
+	*x = DiscardActorBranchRequest{}
 	mi := &file_api_ateapi_v1_ateapi_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeleteActorBranchRequest) String() string {
+func (x *DiscardActorBranchRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeleteActorBranchRequest) ProtoMessage() {}
+func (*DiscardActorBranchRequest) ProtoMessage() {}
 
-func (x *DeleteActorBranchRequest) ProtoReflect() protoreflect.Message {
+func (x *DiscardActorBranchRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_api_ateapi_v1_ateapi_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5550,46 +5550,46 @@ func (x *DeleteActorBranchRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteActorBranchRequest.ProtoReflect.Descriptor instead.
-func (*DeleteActorBranchRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use DiscardActorBranchRequest.ProtoReflect.Descriptor instead.
+func (*DiscardActorBranchRequest) Descriptor() ([]byte, []int) {
 	return file_api_ateapi_v1_ateapi_proto_rawDescGZIP(), []int{71}
 }
 
-func (x *DeleteActorBranchRequest) GetActor() *ObjectRef {
+func (x *DiscardActorBranchRequest) GetActor() *ObjectRef {
 	if x != nil {
 		return x.Actor
 	}
 	return nil
 }
 
-func (x *DeleteActorBranchRequest) GetBranch() string {
+func (x *DiscardActorBranchRequest) GetBranch() string {
 	if x != nil {
 		return x.Branch
 	}
 	return ""
 }
 
-// DeleteActorBranchResponse is empty.
-type DeleteActorBranchResponse struct {
+// DiscardActorBranchResponse is empty.
+type DiscardActorBranchResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DeleteActorBranchResponse) Reset() {
-	*x = DeleteActorBranchResponse{}
+func (x *DiscardActorBranchResponse) Reset() {
+	*x = DiscardActorBranchResponse{}
 	mi := &file_api_ateapi_v1_ateapi_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DeleteActorBranchResponse) String() string {
+func (x *DiscardActorBranchResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DeleteActorBranchResponse) ProtoMessage() {}
+func (*DiscardActorBranchResponse) ProtoMessage() {}
 
-func (x *DeleteActorBranchResponse) ProtoReflect() protoreflect.Message {
+func (x *DiscardActorBranchResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_api_ateapi_v1_ateapi_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5601,8 +5601,8 @@ func (x *DeleteActorBranchResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DeleteActorBranchResponse.ProtoReflect.Descriptor instead.
-func (*DeleteActorBranchResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use DiscardActorBranchResponse.ProtoReflect.Descriptor instead.
+func (*DiscardActorBranchResponse) Descriptor() ([]byte, []int) {
 	return file_api_ateapi_v1_ateapi_proto_rawDescGZIP(), []int{72}
 }
 
@@ -10493,11 +10493,11 @@ const file_api_ateapi_v1_ateapi_proto_rawDesc = "" +
 	"\x10ForkActorRequest\x124\n" +
 	"\x05actor\x18\x01 \x01(\v2\x1e.substrate.ateapi.v1.ObjectRefR\x05actor\x12\x16\n" +
 	"\x06branch\x18\x02 \x01(\tR\x06branch\"\x13\n" +
-	"\x11ForkActorResponse\"h\n" +
-	"\x18DeleteActorBranchRequest\x124\n" +
+	"\x11ForkActorResponse\"i\n" +
+	"\x19DiscardActorBranchRequest\x124\n" +
 	"\x05actor\x18\x01 \x01(\v2\x1e.substrate.ateapi.v1.ObjectRefR\x05actor\x12\x16\n" +
-	"\x06branch\x18\x02 \x01(\tR\x06branch\"\x1b\n" +
-	"\x19DeleteActorBranchResponse\"G\n" +
+	"\x06branch\x18\x02 \x01(\tR\x06branch\"\x1c\n" +
+	"\x1aDiscardActorBranchResponse\"G\n" +
 	"\x13RevertActorResponse\x120\n" +
 	"\x05actor\x18\x01 \x01(\v2\x1a.substrate.ateapi.v1.ActorR\x05actor\"\x88\x01\n" +
 	"\x12DeleteActorRequest\x124\n" +
@@ -10786,7 +10786,7 @@ const file_api_ateapi_v1_ateapi_proto_rawDesc = "" +
 	"\x05Scope\x12\x15\n" +
 	"\x11SCOPE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eSCOPE_ATESPACE\x10\x01\x12\x10\n" +
-	"\fSCOPE_GLOBAL\x10\x022\xb4(\n" +
+	"\fSCOPE_GLOBAL\x10\x022\xb8(\n" +
 	"\aControl\x12Y\n" +
 	"\bGetActor\x12$.substrate.ateapi.v1.GetActorRequest\x1a\x1a.substrate.ateapi.v1.Actor\"\v\x82\xb5\x18\a\n" +
 	"\x05Actor\x12_\n" +
@@ -10801,8 +10801,8 @@ const file_api_ateapi_v1_ateapi_proto_rawDesc = "" +
 	"\vRevertActor\x12'.substrate.ateapi.v1.RevertActorRequest\x1a(.substrate.ateapi.v1.RevertActorResponse\"\v\x82\xb5\x18\a\n" +
 	"\x05Actor\x12g\n" +
 	"\tForkActor\x12%.substrate.ateapi.v1.ForkActorRequest\x1a&.substrate.ateapi.v1.ForkActorResponse\"\v\x82\xb5\x18\a\n" +
-	"\x05Actor\x12\x7f\n" +
-	"\x11DeleteActorBranch\x12-.substrate.ateapi.v1.DeleteActorBranchRequest\x1a..substrate.ateapi.v1.DeleteActorBranchResponse\"\v\x82\xb5\x18\a\n" +
+	"\x05Actor\x12\x82\x01\n" +
+	"\x12DiscardActorBranch\x12..substrate.ateapi.v1.DiscardActorBranchRequest\x1a/.substrate.ateapi.v1.DiscardActorBranchResponse\"\v\x82\xb5\x18\a\n" +
 	"\x05Actor\x12_\n" +
 	"\vDeleteActor\x12'.substrate.ateapi.v1.DeleteActorRequest\x1a\x1a.substrate.ateapi.v1.Actor\"\v\x82\xb5\x18\a\n" +
 	"\x05Actor\x12\x7f\n" +
@@ -10989,8 +10989,8 @@ var file_api_ateapi_v1_ateapi_proto_goTypes = []any{
 	(*RevertActorRequest)(nil),                 // 78: substrate.ateapi.v1.RevertActorRequest
 	(*ForkActorRequest)(nil),                   // 79: substrate.ateapi.v1.ForkActorRequest
 	(*ForkActorResponse)(nil),                  // 80: substrate.ateapi.v1.ForkActorResponse
-	(*DeleteActorBranchRequest)(nil),           // 81: substrate.ateapi.v1.DeleteActorBranchRequest
-	(*DeleteActorBranchResponse)(nil),          // 82: substrate.ateapi.v1.DeleteActorBranchResponse
+	(*DiscardActorBranchRequest)(nil),          // 81: substrate.ateapi.v1.DiscardActorBranchRequest
+	(*DiscardActorBranchResponse)(nil),         // 82: substrate.ateapi.v1.DiscardActorBranchResponse
 	(*RevertActorResponse)(nil),                // 83: substrate.ateapi.v1.RevertActorResponse
 	(*DeleteActorRequest)(nil),                 // 84: substrate.ateapi.v1.DeleteActorRequest
 	(*GetActorEgressPolicyRequest)(nil),        // 85: substrate.ateapi.v1.GetActorEgressPolicyRequest
@@ -11170,7 +11170,7 @@ var file_api_ateapi_v1_ateapi_proto_depIdxs = []int32{
 	17,  // 97: substrate.ateapi.v1.ResumeActorResponse.actor:type_name -> substrate.ateapi.v1.Actor
 	35,  // 98: substrate.ateapi.v1.RevertActorRequest.actor:type_name -> substrate.ateapi.v1.ObjectRef
 	35,  // 99: substrate.ateapi.v1.ForkActorRequest.actor:type_name -> substrate.ateapi.v1.ObjectRef
-	35,  // 100: substrate.ateapi.v1.DeleteActorBranchRequest.actor:type_name -> substrate.ateapi.v1.ObjectRef
+	35,  // 100: substrate.ateapi.v1.DiscardActorBranchRequest.actor:type_name -> substrate.ateapi.v1.ObjectRef
 	17,  // 101: substrate.ateapi.v1.RevertActorResponse.actor:type_name -> substrate.ateapi.v1.Actor
 	35,  // 102: substrate.ateapi.v1.DeleteActorRequest.actor:type_name -> substrate.ateapi.v1.ObjectRef
 	97,  // 103: substrate.ateapi.v1.DeleteActorRequest.options:type_name -> substrate.ateapi.v1.DeleteOptions
@@ -11274,7 +11274,7 @@ var file_api_ateapi_v1_ateapi_proto_depIdxs = []int32{
 	76,  // 201: substrate.ateapi.v1.Control.ResumeActor:input_type -> substrate.ateapi.v1.ResumeActorRequest
 	78,  // 202: substrate.ateapi.v1.Control.RevertActor:input_type -> substrate.ateapi.v1.RevertActorRequest
 	79,  // 203: substrate.ateapi.v1.Control.ForkActor:input_type -> substrate.ateapi.v1.ForkActorRequest
-	81,  // 204: substrate.ateapi.v1.Control.DeleteActorBranch:input_type -> substrate.ateapi.v1.DeleteActorBranchRequest
+	81,  // 204: substrate.ateapi.v1.Control.DiscardActorBranch:input_type -> substrate.ateapi.v1.DiscardActorBranchRequest
 	84,  // 205: substrate.ateapi.v1.Control.DeleteActor:input_type -> substrate.ateapi.v1.DeleteActorRequest
 	85,  // 206: substrate.ateapi.v1.Control.GetActorEgressPolicy:input_type -> substrate.ateapi.v1.GetActorEgressPolicyRequest
 	86,  // 207: substrate.ateapi.v1.Control.CreateActorEgressPolicy:input_type -> substrate.ateapi.v1.CreateActorEgressPolicyRequest
@@ -11326,7 +11326,7 @@ var file_api_ateapi_v1_ateapi_proto_depIdxs = []int32{
 	77,  // 253: substrate.ateapi.v1.Control.ResumeActor:output_type -> substrate.ateapi.v1.ResumeActorResponse
 	83,  // 254: substrate.ateapi.v1.Control.RevertActor:output_type -> substrate.ateapi.v1.RevertActorResponse
 	80,  // 255: substrate.ateapi.v1.Control.ForkActor:output_type -> substrate.ateapi.v1.ForkActorResponse
-	82,  // 256: substrate.ateapi.v1.Control.DeleteActorBranch:output_type -> substrate.ateapi.v1.DeleteActorBranchResponse
+	82,  // 256: substrate.ateapi.v1.Control.DiscardActorBranch:output_type -> substrate.ateapi.v1.DiscardActorBranchResponse
 	17,  // 257: substrate.ateapi.v1.Control.DeleteActor:output_type -> substrate.ateapi.v1.Actor
 	18,  // 258: substrate.ateapi.v1.Control.GetActorEgressPolicy:output_type -> substrate.ateapi.v1.EgressPolicy
 	18,  // 259: substrate.ateapi.v1.Control.CreateActorEgressPolicy:output_type -> substrate.ateapi.v1.EgressPolicy

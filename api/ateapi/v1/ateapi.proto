@@ -68,10 +68,10 @@ service Control {
     option (method).resource = "Actor";
   }
 
-  // Delete a branch that ForkActor made.
+  // Discard a branch that ForkActor made.
   //
   // +ate:preview=LiveFork
-  rpc DeleteActorBranch(DeleteActorBranchRequest) returns (DeleteActorBranchResponse) {
+  rpc DiscardActorBranch(DiscardActorBranchRequest) returns (DiscardActorBranchResponse) {
     option (method).resource = "Actor";
   }
 
@@ -1916,8 +1916,8 @@ message ForkActorRequest {
 // ForkActorResponse is empty: the branch exists when the call returns.
 message ForkActorResponse {}
 
-// DeleteActorBranchRequest names a branch of an Actor.
-message DeleteActorBranchRequest {
+// DiscardActorBranchRequest names a branch of an Actor.
+message DiscardActorBranchRequest {
   // actor that has the branch.
   // +k8s:required
   // +k8s:subfield(atespace)=+k8s:required
@@ -1929,8 +1929,8 @@ message DeleteActorBranchRequest {
   string branch = 2;
 }
 
-// DeleteActorBranchResponse is empty.
-message DeleteActorBranchResponse {}
+// DiscardActorBranchResponse is empty.
+message DiscardActorBranchResponse {}
 
 // RevertActorResponse holds the reverted Actor.
 message RevertActorResponse {
