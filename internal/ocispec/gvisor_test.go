@@ -49,6 +49,32 @@ func TestShapeGVisorGivesEachActorItsOwnCgroupLeaf(t *testing.T) {
 	}
 }
 
+func TestShapeGVisorLiveFork(t *testing.T) {
+	shape := func(containerName string, liveFork bool) map[string]string {
+		spec := &specs.Spec{}
+		ShapeGVisor(spec, GVisorOptions{ActorUID: "uid-a", ContainerName: containerName, LiveFork: liveFork})
+		return spec.Annotations
+	}
+
+	sandbox, app := shape(SandboxID, true), shape("app", true)
+	for name, annotations := range map[string]map[string]string{SandboxID: sandbox, "app": app} {
+		if got := annotations[liveForkEligibleAnnotation]; got != "true" {
+			t.Errorf("%s: %s = %q, want true", name, liveForkEligibleAnnotation, got)
+		}
+	}
+	// Two containers that name one console cannot both start.
+	if a, b := sandbox[internalConsoleAnnotation], app[internalConsoleAnnotation]; a == "" || a == b {
+		t.Errorf("consoles %q and %q, want two different names", a, b)
+	}
+
+	plain := shape("app", false)
+	for _, key := range []string{liveForkEligibleAnnotation, internalConsoleAnnotation} {
+		if _, ok := plain[key]; ok {
+			t.Errorf("annotation %s set without LiveFork", key)
+		}
+	}
+}
+
 func TestGVisorCgroupLeafMatchesTheShapedPath(t *testing.T) {
 	spec := &specs.Spec{}
 	ShapeGVisor(spec, GVisorOptions{ActorUID: "uid-a", ContainerName: SandboxID})

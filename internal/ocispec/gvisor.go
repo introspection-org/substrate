@@ -42,7 +42,19 @@ type GVisorOptions struct {
 	// applies it; a microVM container's limits come from its own declared
 	// resources (see sizing).
 	Size sizing.SandboxSize
+	// LiveFork marks the bundle for a runtime that can fork a running sandbox.
+	LiveFork bool
 }
+
+// Annotations a runtime that can fork a running sandbox reads from a bundle.
+const (
+	// liveForkEligibleAnnotation lets the sandbox be forked.
+	liveForkEligibleAnnotation = "dev.timetravelcontainer.live-fork-eligible"
+	// internalConsoleAnnotation names the console that holds the container's
+	// stdio inside the Sentry. A fork cannot clone a host file descriptor.
+	// Each container of a sandbox needs its own name.
+	internalConsoleAnnotation = "dev.timetravelcontainer.internal-console"
+)
 
 // GVisorCgroupLeaf names an actor container's cgroup relative to the pod scope.
 func GVisorCgroupLeaf(actorUID, containerName string) string {
@@ -57,6 +69,10 @@ func ShapeGVisor(spec *specs.Spec, o GVisorOptions) {
 		spec.Annotations = make(map[string]string)
 	}
 	spec.Annotations["io.kubernetes.cri.container-name"] = o.ContainerName
+	if o.LiveFork {
+		spec.Annotations[liveForkEligibleAnnotation] = "true"
+		spec.Annotations[internalConsoleAnnotation] = o.ContainerName
+	}
 	if o.ContainerName == SandboxID {
 		spec.Annotations["io.kubernetes.cri.container-type"] = "sandbox"
 		for _, v := range o.DurableVolumes {

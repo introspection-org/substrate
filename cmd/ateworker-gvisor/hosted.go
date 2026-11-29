@@ -60,6 +60,13 @@ type hostedActor struct {
 	memoryBytes int64
 	// memory kills the sandbox once it is stuck at its memory.high.
 	memory cgroup.MemoryGuard
+	// forkable is set when the sandbox is created so that the runtime can
+	// fork it. Every runsc command on it then carries the same flags.
+	// Guarded by actorsMu.
+	forkable bool
+	// liveFork is set for a forkable sandbox once its containers exist.
+	// Guarded by actorsMu.
+	liveFork *liveForkSandbox
 }
 
 // admitActor reserves capacity before network setup. An actor that is already
@@ -70,6 +77,9 @@ func (s *AteWorkerService) admitActor(attribution resources.ActorAttribution, ex
 	var stale *actornet.SandboxSession
 	if old, ok := s.actors[attribution.UID]; ok {
 		stale = old.network
+		if old.liveFork != nil {
+			old.liveFork.stop()
+		}
 		old.cancel()
 		// the old activation's sandbox exiting from here on is not a crash
 		old.stopping.Store(true)
@@ -153,6 +163,10 @@ func (s *AteWorkerService) unhostActor(ctx context.Context, actorUID string) err
 		hosted.sandbox.Close()
 		hosted.sandbox = nil
 	}
+	if hosted.liveFork != nil {
+		hosted.liveFork.stop()
+		hosted.liveFork = nil
+	}
 	s.actorsMu.Unlock()
 	if hosted.network == nil {
 		return nil
@@ -221,12 +235,16 @@ func (s *AteWorkerService) sandboxDialer(actorUID string) ingress.DialFunc {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		s.actorsMu.RLock()
 		var session *actornet.SandboxSession
+		var liveFork *liveForkSandbox
 		if hosted := s.actors[actorUID]; hosted != nil {
-			session = hosted.network
+			session, liveFork = hosted.network, hosted.liveFork
 		}
 		s.actorsMu.RUnlock()
 		if session == nil {
 			return nil, fmt.Errorf("actor %s is not hosted here", actorUID)
+		}
+		if liveFork != nil {
+			return liveFork.dial(ctx, network, address)
 		}
 		return session.Dialer()(ctx, network, address)
 	}
