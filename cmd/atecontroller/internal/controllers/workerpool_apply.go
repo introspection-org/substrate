@@ -15,7 +15,6 @@
 package controllers
 
 import (
-	"slices"
 	"strings"
 
 	appsv1 "k8s.io/api/apps/v1"
@@ -459,17 +458,10 @@ func workerSecurityContext(class atev1.SandboxClass) *corev1ac.SecurityContextAp
 	// capabilities the worker holds, and the sandbox then dies during startup.
 	// Declare Unconfined explicitly so the worker does not depend on the cluster
 	// leaving the profile unset.
-	caps := workerGvisorCapabilities
-	if preview.IsEnabled(preview.GateLiveFork) {
-		// A sandbox the runtime can fork runs with --directfs=false, so its
-		// gofer chroots in the worker's user namespace, not in one of its own.
-		// Without this the container's root fails to mount with EIO.
-		caps = append(slices.Clone(caps), "SYS_CHROOT")
-	}
 	return sc.
 		WithCapabilities(corev1ac.Capabilities().
 			WithDrop("ALL").
-			WithAdd(caps...)).
+			WithAdd(workerGvisorCapabilities...)).
 		WithSeccompProfile(corev1ac.SeccompProfile().
 			WithType(corev1.SeccompProfileTypeUnconfined))
 }
