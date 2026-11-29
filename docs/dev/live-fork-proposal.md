@@ -208,7 +208,7 @@ is given so that a later reader can tell whether it still holds.
 | How many branches | 8 per actor at most | The threat model's fork-bomb entry (T-33). |
 | Memory | A fork is refused when the actor is above half its memory limit | tmpfs written past the limit gets the Sentry killed and every branch with it. Half leaves one full copy of the parent's writes. |
 | The runtime as a boundary | Opt-in behind a preview gate, on a worker pool of its own, never for an actor whose template did not ask for it | TimeTravelContainer has not had a security review for hostile tenants. This needs the maintainers' agreement before it goes further. |
-| The sandbox's root container | A root container that only sleeps, until TimeTravelContainer accepts a sandbox with none (NVlabs/TimeTravelContainer#6) | `port-forward` refuses a sandbox with no root container. |
+| The sandbox's root container | None, as today. The runtime has to accept `port-forward` on a sandbox with no root container (NVlabs/TimeTravelContainer#6), which a build with that change does. | With that build the `-no-root-container` layout passed create, checkpoint, restore, forwarding and fork. A root container that only sleeps works on a build without it, and the `ed6d2a1` prototype used one. |
 | Where the code goes | Ported to `main` behind the gate. The patch against `ed6d2a1` stays a prototype. | |
 | Upstream | An issue with the measurements is opened while the port is written | The runtime question is the maintainers' to answer, and is better asked early. |
 
@@ -258,9 +258,11 @@ and have not been tested against a workload.
 ## Steps
 
 1. This document.
-2. A `SandboxConfig` version can declare a forkable runtime. `ateworker-gvisor`
-   launches forkable actors on `--network=ttc` behind a preview gate. The
-   existing e2e tests pass in that mode.
+2. Done, and unit tested only: a `SandboxConfig` version declares a forkable
+   runtime with `liveFork`, and `ateworker-gvisor` launches its actors on
+   `--network=ttc` behind the `LiveFork` preview gate. It has not run on a
+   cluster. The existing e2e tests have to pass in that mode, and container
+   logs are not collected in it.
 3. The worker forks, and runs and stops processes in a branch.
 4. The API and the router expose branches.
 5. Suspend with branches.
