@@ -24,6 +24,7 @@ package livefork
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -113,6 +114,7 @@ func TestForkActor(t *testing.T) {
 	t.Cleanup(func() {
 		if t.Failed() {
 			logWorkers(t, clients, atespace)
+			logRouter(t, clients, atespace)
 		}
 	})
 
@@ -171,8 +173,8 @@ func TestForkActor(t *testing.T) {
 	if _, err := clients.SubstrateAPI.DiscardActorBranch(ctx, &ateapi.DiscardActorBranchRequest{Actor: actor, Branch: "one"}); err != nil {
 		t.Fatalf("DiscardActorBranch one: %v", err)
 	}
-	if code := statusOf(t, ctx, rc, ref, "one"); code == http.StatusOK {
-		t.Errorf("deleted branch one still answers")
+	if ok, what := answers(t, ctx, rc, ref, "one"); ok {
+		t.Errorf("deleted branch one still answers: %s", what)
 	}
 	if got := read(t, ctx, rc, ref, ""); got != "parent-later" {
 		t.Errorf("after deleting branch one the actor read %q, want %q", got, "parent-later")
@@ -190,8 +192,8 @@ func TestForkActor(t *testing.T) {
 	if got := read(t, ctx, rc, ref, ""); got != "parent-later" {
 		t.Errorf("after suspend and resume the actor read %q, want %q", got, "parent-later")
 	}
-	if code := statusOf(t, ctx, rc, ref, "two"); code == http.StatusOK {
-		t.Errorf("branch two still answers after its actor was suspended")
+	if ok, what := answers(t, ctx, rc, ref, "two"); ok {
+		t.Errorf("branch two still answers after its actor was suspended: %s", what)
 	}
 }
 
@@ -225,6 +227,40 @@ func logWorkers(t *testing.T, clients *e2e.Clients, namespace string) {
 	}
 }
 
+// logRouter logs what the ingress router said about atespace.
+func logRouter(t *testing.T, clients *e2e.Clients, atespace string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	const namespace = "ate-system"
+	pods, err := clients.K8s.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		t.Logf("listing pods in %s: %v", namespace, err)
+		return
+	}
+	for _, pod := range pods.Items {
+		if !strings.HasPrefix(pod.Name, "atenet-router") {
+			continue
+		}
+		for _, c := range pod.Spec.Containers {
+			raw, err := clients.K8s.CoreV1().Pods(namespace).GetLogs(pod.Name, &corev1.PodLogOptions{Container: c.Name}).DoRaw(ctx)
+			if err != nil {
+				t.Logf("reading logs of %s/%s: %v", pod.Name, c.Name, err)
+				continue
+			}
+			var kept []string
+			for _, line := range strings.Split(string(raw), "\n") {
+				if strings.Contains(line, atespace) {
+					kept = append(kept, line)
+				}
+			}
+			if len(kept) > 80 {
+				kept = kept[len(kept)-80:]
+			}
+			t.Logf("router %s/%s, %d lines:\n%s", pod.Name, c.Name, len(kept), strings.Join(kept, "\n"))
+		}
+	}
+}
+
 func fork(t *testing.T, ctx context.Context, clients *e2e.Clients, actor *ateapi.ObjectRef, branch string) {
 	t.Helper()
 	if _, err := clients.SubstrateAPI.ForkActor(ctx, &ateapi.ForkActorRequest{Actor: actor, Branch: branch}); err != nil {
@@ -251,11 +287,14 @@ func get(t *testing.T, ctx context.Context, rc *e2e.RouterClient, ref resources.
 	return resp
 }
 
-func statusOf(t *testing.T, ctx context.Context, rc *e2e.RouterClient, ref resources.ActorRef, branch string) int {
+// answers reports whether branch of the actor answers, and what answered if
+// it does.
+func answers(t *testing.T, ctx context.Context, rc *e2e.RouterClient, ref resources.ActorRef, branch string) (bool, string) {
 	t.Helper()
-	resp := get(t, ctx, rc, ref, branch, "/healthz")
+	resp := get(t, ctx, rc, ref, branch, "/readfile?path="+statePath)
 	defer resp.Body.Close()
-	return resp.StatusCode
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return resp.StatusCode == http.StatusOK, fmt.Sprintf("status %d, server %q, body %q", resp.StatusCode, resp.Header.Get("Server"), body)
 }
 
 func probe(t *testing.T, ctx context.Context, rc *e2e.RouterClient, ref resources.ActorRef, branch, path string) map[string]string {

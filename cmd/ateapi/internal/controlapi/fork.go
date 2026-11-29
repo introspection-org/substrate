@@ -19,6 +19,9 @@ import (
 	"errors"
 	"fmt"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/cmd/ateapi/internal/apivalidation"
 	"go.ate.dev/substrate/cmd/ateapi/internal/store"
@@ -69,7 +72,7 @@ func (s *RPCService) ForkActor(ctx context.Context, req *ateapi.ForkActorRequest
 		ActorUid:     actor.GetMetadata().GetUid(),
 		Branch:       req.GetBranch(),
 	}); err != nil {
-		return nil, err
+		return nil, branchStatusError(err)
 	}
 	return &ateapi.ForkActorResponse{}, nil
 }
@@ -88,7 +91,31 @@ func (s *RPCService) DiscardActorBranch(ctx context.Context, req *ateapi.Discard
 		ActorUid:     actor.GetMetadata().GetUid(),
 		Branch:       req.GetBranch(),
 	}); err != nil {
-		return nil, err
+		return nil, branchStatusError(err)
 	}
 	return &ateapi.DiscardActorBranchResponse{}, nil
+}
+
+// branchStatusError turns the status of a branch call into an API error with
+// the same code, since the code is the answer: the branch exists, the actor
+// has too many, or it cannot fork. Any other code is left to become Internal.
+func branchStatusError(err error) error {
+	msg := status.Convert(err).Message()
+	switch status.Code(err) {
+	case codes.AlreadyExists:
+		return apierror.AlreadyExists("%s", msg)
+	case codes.NotFound:
+		return apierror.NotFound("%s", msg)
+	case codes.ResourceExhausted:
+		return apierror.ResourceExhausted("%s", msg)
+	case codes.FailedPrecondition:
+		return apierror.FailedPrecondition("%s", msg)
+	case codes.InvalidArgument:
+		return apierror.InvalidArgument("%s", msg)
+	case codes.Unimplemented:
+		return apierror.Unimplemented("%s", msg)
+	case codes.Unavailable:
+		return apierror.Unavailable("%s", msg)
+	}
+	return err
 }

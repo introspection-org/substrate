@@ -27,11 +27,34 @@ import (
 	"go.ate.dev/substrate/internal/resources"
 )
 
-// branchCallError keeps the worker's status for a branch call, since its code
-// is the answer: the branch exists, the actor has too many, or it cannot fork.
+// branchCallError keeps the worker's status for a branch call.
 func branchCallError(rpc string, err error) error {
 	if status.Code(err) == codes.Unavailable {
 		return apierror.Unavailable("worker %s: the worker is unavailable: %s", rpc, status.Convert(err).Message())
+	}
+	return branchStatusError(err)
+}
+
+// branchStatusError turns the status of a branch call into an API error with
+// the same code, since the code is the answer: the branch exists, the actor
+// has too many, or it cannot fork. Any other code is left to become Internal.
+func branchStatusError(err error) error {
+	msg := status.Convert(err).Message()
+	switch status.Code(err) {
+	case codes.AlreadyExists:
+		return apierror.AlreadyExists("%s", msg)
+	case codes.NotFound:
+		return apierror.NotFound("%s", msg)
+	case codes.ResourceExhausted:
+		return apierror.ResourceExhausted("%s", msg)
+	case codes.FailedPrecondition:
+		return apierror.FailedPrecondition("%s", msg)
+	case codes.InvalidArgument:
+		return apierror.InvalidArgument("%s", msg)
+	case codes.Unimplemented:
+		return apierror.Unimplemented("%s", msg)
+	case codes.Unavailable:
+		return apierror.Unavailable("%s", msg)
 	}
 	return err
 }
