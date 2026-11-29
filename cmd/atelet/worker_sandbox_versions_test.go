@@ -91,15 +91,25 @@ func gvisorConfig(name, url, sha string) *atev1.SandboxConfig {
 func TestRecordForArch(t *testing.T) {
 	sha := fmt.Sprintf("%x", sha256.Sum256([]byte("gvisor release")))
 	tests := []struct {
-		name   string
-		assets map[string]map[string]atev1.AssetFile
-		want   *sandboxAssetsRecord
+		name     string
+		assets   map[string]map[string]atev1.AssetFile
+		liveFork *bool
+		want     *sandboxAssetsRecord
 	}{{
 		name:   "assets for this architecture",
 		assets: map[string]map[string]atev1.AssetFile{runtime.GOARCH: {gvisorAssetName: {URL: "gs://bucket/gvisor", SHA256: sha}}},
 		want: &sandboxAssetsRecord{
 			SandboxClass: string(atev1.SandboxClassGvisor),
 			Assets:       map[string]assetEntry{gvisorAssetName: {URL: "gs://bucket/gvisor", SHA256: sha}},
+		},
+	}, {
+		name:     "a version with liveFork",
+		assets:   map[string]map[string]atev1.AssetFile{runtime.GOARCH: {gvisorAssetName: {URL: "gs://bucket/gvisor", SHA256: sha}}},
+		liveFork: ptr.To(true),
+		want: &sandboxAssetsRecord{
+			SandboxClass: string(atev1.SandboxClassGvisor),
+			Assets:       map[string]assetEntry{gvisorAssetName: {URL: "gs://bucket/gvisor", SHA256: sha}},
+			LiveFork:     true,
 		},
 	}, {
 		name:   "assets for another architecture only",
@@ -109,6 +119,7 @@ func TestRecordForArch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := gvisorConfig("gvisor-default", "", "")
 			cfg.Spec.Versions[0].Assets = tt.assets
+			cfg.Spec.Versions[0].LiveFork = tt.liveFork
 			got, ok := recordForArch(cfg, &cfg.Spec.Versions[0])
 			if ok != (tt.want != nil) {
 				t.Fatalf("recordForArch() ok = %v, want %v", ok, tt.want != nil)
@@ -138,6 +149,11 @@ func TestBundleHash(t *testing.T) {
 		name: "another URL and class",
 		rec:  &sandboxAssetsRecord{SandboxClass: "microvm", Assets: map[string]assetEntry{gvisorAssetName: {URL: "gs://other/gvisor", SHA256: gvisor[gvisorAssetName].SHA256}}},
 		want: "sha256:f86e6f2bd8e25ac31a22e51e6e57e0eb6741eb0b0df77082989cc1e40f906fe1",
+	}, {
+		// A forkable sandbox runs with other flags, so it is another runtime.
+		name: "gvisor asset with liveFork",
+		rec:  &sandboxAssetsRecord{SandboxClass: "gvisor", Assets: gvisor, LiveFork: true},
+		want: "sha256:ae15705c496d98ffc441ea8d94f3c598c359d64f6eb455deea37bb609bb5a328",
 	}, {
 		name: "the asset under another name",
 		rec:  &sandboxAssetsRecord{SandboxClass: "gvisor", Assets: map[string]assetEntry{"renamed": gvisor[gvisorAssetName]}},

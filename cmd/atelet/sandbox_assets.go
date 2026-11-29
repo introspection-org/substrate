@@ -84,6 +84,9 @@ func (e assetEntry) displayURL() string {
 type sandboxAssetsRecord struct {
 	SandboxClass string                `json:"sandboxClass"`
 	Assets       map[string]assetEntry `json:"assets"`
+	// LiveFork is the version's liveFork: the worker runs the sandbox so that
+	// the runtime can fork it.
+	LiveFork bool `json:"liveFork,omitempty"`
 	// Actor identity makes a flat snapshot self-identifying if control-plane
 	// persistence is unavailable.
 	Atespace              string `json:"atespace,omitempty"`

@@ -360,6 +360,26 @@ jobs:
         go run ./cmd/ate-setup --kind deploy demo "egress${DEMO_SUFFIX}"
     - name: Trust local TLS origins in egress gateway
       run: hack/setup-e2e-egress-tls-kind.sh
+    # No release ships a gVisor that can fork a running sandbox, so the lane
+    # stages one for the livefork suite: a TimeTravelContainer build with
+    # NVlabs/TimeTravelContainer#6 fixed, which no NVlabs release has yet. The
+    # repository variables LIVEFORK_TTC_ZIP_URL and LIVEFORK_TTC_ZIP_SHA256
+    # name another build.
+    - name: Stage fork-capable gVisor
+      if: ${{ matrix.sandbox == 'gvisor' && matrix.preview == 'on' }}
+      env:
+        TTC_ZIP_URL: >-
+          ${{ vars.LIVEFORK_TTC_ZIP_URL
+            || 'https://github.com/introspection-org/TimeTravelContainer/releases/download/fork-1fc1fe44164e88f56946c4807b03fb593852bf63/ttc-linux-amd64.zip' }}
+        TTC_ZIP_SHA256: >-
+          ${{ vars.LIVEFORK_TTC_ZIP_SHA256
+            || '8803ec309e0df85ddbf5c5cfb588e3134e1648882e961472471a814a997fed65' }}
+      run: |
+        curl -fsSL -o "${RUNNER_TEMP}/ttc.zip" "${TTC_ZIP_URL}"
+        echo "${TTC_ZIP_SHA256}  ${RUNNER_TEMP}/ttc.zip" | sha256sum -c -
+        unzip -q -j "${RUNNER_TEMP}/ttc.zip" '*ttcd' -d "${RUNNER_TEMP}/ttc"
+        hack/stage-livefork-runtime-kind.sh "${RUNNER_TEMP}/ttc/ttcd"
+        echo "E2E_REQUIRE_LIVEFORK=true" >> "${GITHUB_ENV}"
     - name: Run E2E tests (${{ matrix.sandbox }})
       # E2E_SANDBOX_CLASS repoints every fixture at its micro-VM variant (see
       # internal/e2e/sandbox.go). Empty selects gVisor.

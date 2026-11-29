@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"os/exec"
 	"sync"
 
 	"go.ate.dev/substrate/internal/atunnel/dns"
@@ -598,6 +599,50 @@ func (h *SessionHolder) Dialer() func(context.Context, string, string) (net.Conn
 		}
 		return session.Dialer()(ctx, network, address)
 	}
+}
+
+// runtimeNetNS returns a handle on the namespace the sandbox runs in, which the
+// caller closes.
+func (s *SandboxSession) runtimeNetNS() (netns.Handle, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Network == nil {
+		return 0, net.ErrClosed
+	}
+	fd, err := unix.FcntlInt(uintptr(s.Network.RuntimeNetNS), unix.F_DUPFD_CLOEXEC, 0)
+	if err != nil {
+		return 0, fmt.Errorf("while retaining the sandbox namespace: %w", err)
+	}
+	return netns.Handle(fd), nil
+}
+
+// StartInRuntimeNetNS starts cmd in the namespace the sandbox runs in.
+func (s *SandboxSession) StartInRuntimeNetNS(ctx context.Context, cmd *exec.Cmd) error {
+	ns, err := s.runtimeNetNS()
+	if err != nil {
+		return err
+	}
+	defer ns.Close()
+	// The child is created from the thread that entered the namespace.
+	return netns.Do(ctx, ns, func(context.Context) error { return cmd.Start() })
+}
+
+// InRuntimeNetNS reports whether process pid is in the namespace the sandbox
+// runs in.
+func (s *SandboxSession) InRuntimeNetNS(pid int) (bool, error) {
+	ns, err := s.runtimeNetNS()
+	if err != nil {
+		return false, err
+	}
+	defer ns.Close()
+	var want, got unix.Stat_t
+	if err := unix.Fstat(int(ns), &want); err != nil {
+		return false, fmt.Errorf("while reading the sandbox namespace: %w", err)
+	}
+	if err := unix.Stat(fmt.Sprintf("/proc/%d/ns/net", pid), &got); err != nil {
+		return false, fmt.Errorf("while reading the namespace of process %d: %w", pid, err)
+	}
+	return want.Dev == got.Dev && want.Ino == got.Ino, nil
 }
 
 // Dialer reaches the sandbox from the gateway namespace, the only place its

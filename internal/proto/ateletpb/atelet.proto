@@ -513,6 +513,74 @@ service Atelet {
   // Terminate tells atelet to terminate/kill any running workload for an actor,
   // unmount its volumes, and clean up actor state on the node.
   rpc Terminate(TerminateRequest) returns (TerminateResponse) {}
+
+  // Fork forks a branch from the main branch of a running actor's sandbox, on
+  // a sandbox version with liveFork.
+  rpc Fork(ForkRequest) returns (ForkResponse) {}
+
+  // DeleteBranch destroys a branch that Fork made.
+  rpc DeleteBranch(DeleteBranchRequest) returns (DeleteBranchResponse) {}
+
+  // ListBranches lists the branches Fork made of an actor's sandbox that
+  // still exist, whatever they were forked from.
+  rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse) {}
+}
+
+message ForkRequest {
+  // The UID of the worker pod whose worker hosts the actor.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+
+  // The new branch's name, unique among the actor's branches.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 3;
+
+  // The branch to fork. Empty is the sandbox's main branch.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string source_branch = 4;
+}
+
+message ForkResponse {}
+
+message DeleteBranchRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 3;
+}
+
+message DeleteBranchResponse {}
+
+message ListBranchesRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+}
+
+message ListBranchesResponse {
+  // The branches' names, sorted. Empty for a sandbox that cannot be forked.
+  repeated string branches = 1;
 }
 
 message TerminateRequest {

@@ -63,6 +63,14 @@ func withVersions(sc *SandboxConfig, versions ...SandboxVersionConfig) *SandboxC
 	return sc
 }
 
+// withLiveFork sets liveFork on every version of a config.
+func withLiveFork(sc *SandboxConfig) *SandboxConfig {
+	for i := range sc.Spec.Versions {
+		sc.Spec.Versions[i].LiveFork = ptr.To(true)
+	}
+	return sc
+}
+
 // withDefaultVersion overrides the default version of a config.
 func withDefaultVersion(sc *SandboxConfig, name string) *SandboxConfig {
 	sc.Spec.DefaultVersion = name
@@ -149,6 +157,15 @@ func TestSandboxConfigValidation(t *testing.T) {
 		name:    "valid gvisor with release tarball",
 		sc:      sandboxConfig("ok-gvisor-tarball", SandboxClassGvisor, map[string]map[string]AssetFile{"amd64": {"gvisor": gvisorAsset()}, "arm64": {"gvisor": gvisorAsset()}}),
 		wantErr: false,
+	}, {
+		name:    "gvisor version with liveFork",
+		sc:      withLiveFork(sandboxConfig("ok-gvisor-livefork", SandboxClassGvisor, map[string]map[string]AssetFile{"amd64": {"gvisor": gvisorAsset()}})),
+		wantErr: false,
+	}, {
+		name:    "microvm version with liveFork",
+		sc:      withLiveFork(sandboxConfig("bad-microvm-livefork", "microvm", map[string]map[string]AssetFile{"amd64": microVMAssets()})),
+		wantErr: true,
+		errMsg:  "liveFork is only for the gvisor sandbox class",
 	}, {
 		name:    "valid microvm with full asset set",
 		sc:      sandboxConfig("ok-microvm", "microvm", map[string]map[string]AssetFile{"amd64": microVMAssets()}),

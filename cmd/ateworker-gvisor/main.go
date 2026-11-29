@@ -654,6 +654,9 @@ func (s *AteWorkerService) RunWorkload(ctx context.Context, req *ateworkerpb.Run
 	if err := ateworkervalidation.ValidateRunWorkloadRequest(ctx, req); err != nil {
 		return nil, err
 	}
+	if err := checkLiveFork(req.GetLiveFork()); err != nil {
+		return nil, err
+	}
 	epoch, err := s.epoch.Require()
 	if err != nil {
 		return nil, err
@@ -709,6 +712,13 @@ func (s *AteWorkerService) RunWorkload(ctx context.Context, req *ateworkerpb.Run
 		containers:     req.GetSpec().GetContainers(),
 		flags:          s.flags,
 		enableCoreTags: s.enableCoreTags,
+		liveFork:       req.GetLiveFork(),
+	}
+	if rcmd.liveFork {
+		rcmd.startInSandboxNetNS = hosted.network.StartInRuntimeNetNS
+		s.actorsMu.Lock()
+		hosted.forkable = true
+		s.actorsMu.Unlock()
 	}
 	var containersToDelete []string
 	defer func() {
@@ -751,6 +761,11 @@ func (s *AteWorkerService) RunWorkload(ctx context.Context, req *ateworkerpb.Run
 		return nil, fmt.Errorf("while creating the sandbox: %w", err)
 	}
 	s.pinSandbox(ctx, hosted, req.GetActorDirs())
+	if rcmd.liveFork {
+		if err := verifySandboxNetNS(hosted.network, req.GetActorDirs()); err != nil {
+			return nil, err
+		}
+	}
 	s.throttleSandboxMemory(ctx, hosted)
 	if err := rcmd.cmdStart(ctx, pw, ocispec.SandboxID); err != nil {
 		return nil, fmt.Errorf("while starting the sandbox: %w", err)
@@ -778,6 +793,10 @@ func (s *AteWorkerService) RunWorkload(ctx context.Context, req *ateworkerpb.Run
 		if err := rcmd.cmdStart(ctx, pw, ac.GetName()); err != nil {
 			return nil, fmt.Errorf("while starting %q application container: %w", ac.GetName(), err)
 		}
+	}
+
+	if err := s.serveLiveFork(hosted, rcmd, req.GetSpec().GetContainers()); err != nil {
+		return nil, err
 	}
 
 	// Block until every wakeup-probe-enabled container reports 200.
@@ -862,6 +881,11 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 		actorDirs:      req.GetActorDirs(),
 		flags:          s.flags,
 		enableCoreTags: s.enableCoreTags,
+		liveFork:       s.hostedLiveFork(req.GetActorUid()),
+	}
+
+	if err := s.discardBranches(ctx, req.GetActorUid()); err != nil {
+		return nil, fmt.Errorf("while discarding the actor's branches: %w", err)
 	}
 
 	checkpointPath := req.GetActorDirs().GetCheckpointDir()
@@ -898,6 +922,14 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 	}
 
 	fsPaths := slices.Concat(rootfsFSCheckpointPaths(containers), durablePaths)
+	if rcmd.liveFork {
+		// The rootfs writes of a sandbox the runtime can fork are in its
+		// memory, which runsc cannot save as a bundle of their own.
+		if fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS {
+			return nil, apierror.FailedPrecondition("a sandbox that can be forked has no ROOTFS snapshot; use MEMORY")
+		}
+		fsPaths = durablePaths
+	}
 	var sandbox *sandboxProcess
 	if hosted != nil {
 		sandbox = hosted.sandbox
@@ -1087,6 +1119,9 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 	if err := ateworkervalidation.ValidateRestoreWorkloadRequest(ctx, req); err != nil {
 		return nil, err
 	}
+	if err := checkLiveFork(req.GetLiveFork()); err != nil {
+		return nil, err
+	}
 	epoch, err := s.epoch.Require()
 	if err != nil {
 		return nil, err
@@ -1166,6 +1201,13 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 		containers:     req.GetSpec().GetContainers(),
 		flags:          s.flags,
 		enableCoreTags: s.enableCoreTags,
+		liveFork:       req.GetLiveFork(),
+	}
+	if rcmd.liveFork {
+		rcmd.startInSandboxNetNS = hosted.network.StartInRuntimeNetNS
+		s.actorsMu.Lock()
+		hosted.forkable = true
+		s.actorsMu.Unlock()
 	}
 	var containersToDelete []string
 	defer func() {
@@ -1198,7 +1240,7 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 		return nil, err
 	}
 	checkpointDir := req.GetActorDirs().GetRestoreDir()
-	restoreArgs, err := fsRestoreArgs(checkpointDir, fidelity)
+	restoreArgs, err := fsRestoreArgs(checkpointDir, fidelity, rcmd.liveFork)
 	if err != nil {
 		return nil, err
 	}
@@ -1219,6 +1261,11 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 			return nil, fmt.Errorf("while creating the sandbox: %w", err)
 		}
 		s.pinSandbox(ctx, hosted, req.GetActorDirs())
+		if rcmd.liveFork {
+			if err := verifySandboxNetNS(hosted.network, req.GetActorDirs()); err != nil {
+				return nil, err
+			}
+		}
 		s.throttleSandboxMemory(ctx, hosted)
 		err = rcmd.cmdStart(ctx, pw, ocispec.SandboxID)
 		timing.sandboxRestore = lap(&tLast)
@@ -1234,6 +1281,11 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 			return nil, fmt.Errorf("while creating the sandbox: %w", err)
 		}
 		s.pinSandbox(ctx, hosted, req.GetActorDirs())
+		if rcmd.liveFork {
+			if err := verifySandboxNetNS(hosted.network, req.GetActorDirs()); err != nil {
+				return nil, err
+			}
+		}
 		s.throttleSandboxMemory(ctx, hosted)
 		err = rcmd.cmdRestore(ctx, pw, ocispec.SandboxID, checkpointDir)
 		timing.sandboxRestore = lap(&tLast)
@@ -1279,6 +1331,10 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 		}
 	}
 
+	if err := s.serveLiveFork(hosted, rcmd, containers); err != nil {
+		return nil, err
+	}
+
 	// Block until every wakeup-probe-enabled container reports 200.
 	err = wakeupprobe.WaitAll(ctx, containers, actornet.ActorVethIP, wakeupprobe.DialFunc(s.sandboxDialer(req.GetActorUid())))
 	timing.wakeupProbe = lap(&tLast)
@@ -1297,7 +1353,7 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 			}
 		}
 		if len(restoreArgs) > 0 {
-			for _, ctr := range fsRestoreContainers(fidelity, containers) {
+			for _, ctr := range fsRestoreContainers(fidelity, containers, rcmd.liveFork) {
 				if err := rcmd.cmdWaitFSRestore(waitCtx, ctr); err != nil {
 					return err
 				}
@@ -1355,6 +1411,7 @@ func (s *AteWorkerService) terminateWorkload(ctx context.Context, actorRef resou
 		actorDirs:      actorDirs,
 		flags:          s.flags,
 		enableCoreTags: s.enableCoreTags,
+		liveFork:       s.hostedLiveFork(actorUID),
 	}
 
 	// Detached from the caller: a deadline mid-`runsc delete` would leave the

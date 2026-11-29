@@ -51,6 +51,13 @@ const (
 	// fixed for the Server's lifetime, so this lets the port vary per
 	// request; stripped before the request reaches the actor.
 	TargetPortHeader = "X-Ate-Target-Port"
+	// TargetBranchHeader names the branch of the target actor that a request
+	// is for. Without it the request is for the actor's main branch. It
+	// reaches the branch: the router replays a refused request from its
+	// headers, so nothing on the way may strip it.
+	TargetBranchHeader = "Ate-Target-Branch"
+	// branchHostSuffix ends the host a branch is dialed at.
+	branchHostSuffix = ".branch.ate.internal"
 )
 
 // ParsePort parses s as a TCP port number, returning ok=false for anything
@@ -61,6 +68,24 @@ func ParsePort(s string) (port int, ok bool) {
 		return 0, false
 	}
 	return p, true
+}
+
+// BranchHost returns the host a request for branch is dialed at. A branch has
+// a host of its own so that a connection pool keyed by address never hands a
+// connection to one branch to a request for another.
+func BranchHost(branch string) string { return branch + branchHostSuffix }
+
+// BranchFromHost returns the branch that host names, if it names one.
+func BranchFromHost(host string) (string, bool) {
+	branch, ok := strings.CutSuffix(host, branchHostSuffix)
+	return branch, ok && branch != ""
+}
+
+// targetBranch returns the branch a request names. A name that is not a
+// short name is no branch.
+func targetBranch(h http.Header) (string, bool) {
+	branch := h.Get(TargetBranchHeader)
+	return branch, branch != "" && resources.IsValidResourceName(branch)
 }
 
 // DialFunc dials a network address. It matches net.Dialer.DialContext.
@@ -188,6 +213,9 @@ func newActorProxy(upstream *url.URL, dial DialFunc) *httputil.ReverseProxy {
 			pr.Out.Header.Del(atenet.TargetActorHeader)
 			if p, ok := ParsePort(port); ok {
 				pr.Out.URL.Host = net.JoinHostPort(upstream.Hostname(), strconv.Itoa(p))
+			}
+			if branch, ok := targetBranch(pr.In.Header); ok {
+				pr.Out.URL.Host = net.JoinHostPort(BranchHost(branch), pr.Out.URL.Port())
 			}
 			pr.SetXForwarded()
 		},
@@ -350,7 +378,11 @@ func (s *Server) serveConnectHTTP(w http.ResponseWriter, r *http.Request) {
 
 	dialCtx, cancelDial := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelDial()
-	upstream, err := active.dial(dialCtx, "tcp", net.JoinHostPort(s.upstream.Hostname(), port))
+	host := s.upstream.Hostname()
+	if branch, ok := targetBranch(r.Header); ok {
+		host = BranchHost(branch)
+	}
+	upstream, err := active.dial(dialCtx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		slog.WarnContext(r.Context(), "atunnel CONNECT upstream failed", slog.Any("actor", active.ref), slog.String("port", port), slog.Any("err", err))
 		http.Error(w, "bad gateway", http.StatusBadGateway)

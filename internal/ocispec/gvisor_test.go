@@ -15,7 +15,10 @@
 package ocispec
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,6 +49,32 @@ func TestShapeGVisorGivesEachActorItsOwnCgroupLeaf(t *testing.T) {
 
 	if a, b := shape("uid-a", SandboxID), shape("uid-a", "app"); a == b {
 		t.Errorf("two containers of one actor share the leaf %q", a)
+	}
+}
+
+func TestShapeGVisorLiveFork(t *testing.T) {
+	shape := func(containerName string, liveFork bool) map[string]string {
+		spec := &specs.Spec{}
+		ShapeGVisor(spec, GVisorOptions{ActorUID: "uid-a", ContainerName: containerName, LiveFork: liveFork})
+		return spec.Annotations
+	}
+
+	sandbox, app := shape(SandboxID, true), shape("app", true)
+	for name, annotations := range map[string]map[string]string{SandboxID: sandbox, "app": app} {
+		if got := annotations[liveForkEligibleAnnotation]; got != "true" {
+			t.Errorf("%s: %s = %q, want true", name, liveForkEligibleAnnotation, got)
+		}
+	}
+	// Two containers that name one console cannot both start.
+	if a, b := sandbox[internalConsoleAnnotation], app[internalConsoleAnnotation]; a == "" || a == b {
+		t.Errorf("consoles %q and %q, want two different names", a, b)
+	}
+
+	plain := shape("app", false)
+	for _, key := range []string{liveForkEligibleAnnotation, internalConsoleAnnotation} {
+		if _, ok := plain[key]; ok {
+			t.Errorf("annotation %s set without LiveFork", key)
+		}
 	}
 }
 
@@ -125,5 +154,45 @@ func TestShapeGVisor_SystemMounts(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestShapeGVisorUserNamespace(t *testing.T) {
+	mappings := []specs.LinuxIDMapping{{ContainerID: 0, HostID: 0, Size: 4294967295}}
+	spec := BuildSandbox("uid")
+	o := GVisorOptions{ActorUID: "uid", ContainerName: SandboxID, LiveFork: true, UIDMappings: mappings, GIDMappings: mappings}
+	ShapeGVisor(spec, o)
+	ShapeGVisor(spec, o)
+	var userNS int
+	for _, n := range spec.Linux.Namespaces {
+		if n.Type == specs.UserNamespace {
+			userNS++
+		}
+	}
+	if userNS != 1 || len(spec.Linux.UIDMappings) != 1 || len(spec.Linux.GIDMappings) != 1 {
+		t.Errorf("got %d user namespaces, uid mappings %v, gid mappings %v; want one of each", userNS, spec.Linux.UIDMappings, spec.Linux.GIDMappings)
+	}
+
+	plain := BuildSandbox("uid")
+	ShapeGVisor(plain, GVisorOptions{ActorUID: "uid", ContainerName: SandboxID})
+	for _, n := range plain.Linux.Namespaces {
+		if n.Type == specs.UserNamespace {
+			t.Errorf("a sandbox with no mappings got a user namespace")
+		}
+	}
+}
+
+func TestIdentityIDMappings(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "uid_map")
+	if err := os.WriteFile(f, []byte("         0     100000      65536\n     65536       2000          1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := IdentityIDMappings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []specs.LinuxIDMapping{{ContainerID: 0, HostID: 0, Size: 65536}, {ContainerID: 65536, HostID: 65536, Size: 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("IdentityIDMappings = %v, want %v", got, want)
 	}
 }

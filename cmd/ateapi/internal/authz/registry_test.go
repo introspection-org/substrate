@@ -189,6 +189,18 @@ func TestDefaultRPCPermissions(t *testing.T) {
 			req:        &ateapi.RevertActorRequest{Actor: actorRef},
 			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
 		},
+		{
+			name:       "ForkActor",
+			fullMethod: ateapi.Control_ForkActor_FullMethodName,
+			req:        &ateapi.ForkActorRequest{Actor: actorRef, Branch: "b0"},
+			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
+		},
+		{
+			name:       "DiscardActorBranch",
+			fullMethod: ateapi.Control_DiscardActorBranch_FullMethodName,
+			req:        &ateapi.DiscardActorBranchRequest{Actor: actorRef, Branch: "b0"},
+			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
+		},
 
 		// Actor egress policies.
 		{

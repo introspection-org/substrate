@@ -104,6 +104,24 @@ S3-compatible service. A lane that is meant to be GCS sets
 `E2E_REQUIRE_GCS=true`, which turns that skip into a failure, so a lane
 misconfigured as S3 cannot pass by running nothing.
 
+## Live fork suite
+
+`internal/e2e/suites/livefork` forks a running actor, which needs a gVisor
+runtime built to do so. No install ships one, so the suite skips unless one is
+staged and named in `E2E_LIVEFORK_GVISOR_URL` and `E2E_LIVEFORK_GVISOR_SHA256`,
+and it needs the `LiveFork` preview gate. On Kind, build the runtime from a
+TimeTravelContainer `ttcd` and stage it with:
+
+```shell
+$ eval "$(hack/stage-livefork-runtime-kind.sh path/to/ttcd | sed 's/^/export /')"
+$ hack/run-e2e-kind.sh -v -run TestForkActor ./internal/e2e/suites/livefork -args --no-color --preview=LiveFork
+```
+
+A lane that staged one sets `E2E_REQUIRE_LIVEFORK=true`, which turns the skip
+into a failure. CI's gVisor preview lane stages the TimeTravelContainer build
+pinned in `pr-workflow.yaml`; the repository variables `LIVEFORK_TTC_ZIP_URL`
+and `LIVEFORK_TTC_ZIP_SHA256` name another.
+
 ## After a failure
 
 A suite deletes the namespaces it created only when it passed. A failed run

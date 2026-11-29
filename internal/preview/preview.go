@@ -56,6 +56,11 @@ const (
 	// GateIngressCache controls whether the ingress router caches actor to
 	// worker bindings and routes cache hits around ext_proc.
 	GateIngressCache Gate = "IngressCache"
+
+	// GateLiveFork controls whether a SandboxConfig version may declare that
+	// its gVisor runtime can fork a running sandbox, and whether workers run
+	// actors on such a version so that it can.
+	GateLiveFork Gate = "LiveFork"
 )
 
 // All is the pseudo-gate name that enables every known gate.
@@ -68,6 +73,7 @@ var realKnownGates = []Gate{
 	GateGoldenEgressPolicy,
 	GatePerTemplateSnapshotLocation,
 	GateIngressCache,
+	GateLiveFork,
 }
 
 var globalKnownGates []Gate           // all known gates

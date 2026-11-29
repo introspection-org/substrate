@@ -147,7 +147,7 @@ func TestListSnapshotFilesWithFSSubdir(t *testing.T) {
 func TestFSRestoreArgs(t *testing.T) {
 	t.Run("no filesystem checkpoint present", func(t *testing.T) {
 		checkpointDir := t.TempDir()
-		got, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES)
+		got, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, false)
 		if err != nil {
 			t.Fatalf("fsRestoreArgs(VOLUMES) = %v", err)
 		}
@@ -158,7 +158,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS,
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY,
 		} {
-			if got, err := fsRestoreArgs(checkpointDir, fidelity); err == nil {
+			if got, err := fsRestoreArgs(checkpointDir, fidelity, false); err == nil {
 				t.Errorf("fsRestoreArgs(%v) = (%v, nil), want error when rootfs/ is missing", fidelity, got)
 			}
 		}
@@ -178,7 +178,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS,
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY,
 		} {
-			got, err := fsRestoreArgs(checkpointDir, fidelity)
+			got, err := fsRestoreArgs(checkpointDir, fidelity, false)
 			if err != nil {
 				t.Fatalf("fsRestoreArgs(%v) = %v", fidelity, err)
 			}
@@ -190,7 +190,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			}
 		}
 
-		gotVolumes, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES)
+		gotVolumes, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, false)
 		if err != nil {
 			t.Fatalf("fsRestoreArgs(VOLUMES) = %v", err)
 		}
@@ -213,7 +213,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS,
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY,
 		} {
-			got, err := fsRestoreArgs(checkpointDir, fidelity)
+			got, err := fsRestoreArgs(checkpointDir, fidelity, false)
 			if err == nil {
 				t.Errorf("fsRestoreArgs(%v) = (%v, nil), want error when rootfs/ is missing", fidelity, got)
 			} else if !strings.Contains(err.Error(), "rootfs") {
@@ -221,7 +221,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			}
 		}
 
-		gotVolumes, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES)
+		gotVolumes, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, false)
 		if err != nil {
 			t.Fatalf("fsRestoreArgs(VOLUMES) = %v", err)
 		}
@@ -251,7 +251,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS,
 			ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY,
 		} {
-			got, err := fsRestoreArgs(checkpointDir, fidelity)
+			got, err := fsRestoreArgs(checkpointDir, fidelity, false)
 			if err != nil {
 				t.Fatalf("fsRestoreArgs(%v) = %v", fidelity, err)
 			}
@@ -264,7 +264,7 @@ func TestFSRestoreArgs(t *testing.T) {
 			}
 		}
 
-		gotVolumes, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES)
+		gotVolumes, err := fsRestoreArgs(checkpointDir, ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, false)
 		if err != nil {
 			t.Fatalf("fsRestoreArgs(VOLUMES) = %v", err)
 		}
@@ -313,8 +313,8 @@ func TestFSRestoreContainers(t *testing.T) {
 		{ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS, []string{"init", "app", "sidecar-shared-only", "sidecar-with-own-vol"}},
 		{ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY, []string{"init", "app", "sidecar-shared-only", "sidecar-with-own-vol"}},
 	} {
-		if got := fsRestoreContainers(tc.fidelity, containers); !slices.Equal(got, tc.want) {
-			t.Errorf("fsRestoreContainers(%v) = %v, want %v", tc.fidelity, got, tc.want)
+		if got := fsRestoreContainers(tc.fidelity, containers, false); !slices.Equal(got, tc.want) {
+			t.Errorf("fsRestoreContainers(%v, false) = %v, want %v", tc.fidelity, got, tc.want)
 		}
 	}
 }

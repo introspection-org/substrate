@@ -481,12 +481,18 @@ func TestServeHTTPHonorsTargetPortHeader(t *testing.T) {
 	tests := []struct {
 		name           string
 		targetPort     string
+		targetBranch   string
 		wantDialedHost string
 	}{
-		{"arbitrary port overrides upstream's", "9090", "actor.internal:9090"},
-		{"absent falls back to upstream's own port", "", "actor.internal:80"},
-		{"invalid falls back to upstream's own port", "not-a-port", "actor.internal:80"},
-		{"out of range falls back to upstream's own port", "70000", "actor.internal:80"},
+		{"arbitrary port overrides upstream's", "9090", "", "actor.internal:9090"},
+		{"absent falls back to upstream's own port", "", "", "actor.internal:80"},
+		{"invalid falls back to upstream's own port", "not-a-port", "", "actor.internal:80"},
+		{"out of range falls back to upstream's own port", "70000", "", "actor.internal:80"},
+		// A branch has a host of its own, so no pooled connection to the
+		// actor or to another branch serves it.
+		{"a branch is dialed at its own host", "", "b0", BranchHost("b0") + ":80"},
+		{"a branch keeps the target port", "9090", "b0", BranchHost("b0") + ":9090"},
+		{"a name that is no short name is no branch", "", "Not_A_Name", "actor.internal:80"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -495,6 +501,9 @@ func TestServeHTTPHonorsTargetPortHeader(t *testing.T) {
 			req.Header.Set(atenet.TargetActorHeader, "team-a/actor-1")
 			if tt.targetPort != "" {
 				req.Header.Set(TargetPortHeader, tt.targetPort)
+			}
+			if tt.targetBranch != "" {
+				req.Header.Set(TargetBranchHeader, tt.targetBranch)
 			}
 			rec := httptest.NewRecorder()
 			s.ServeHTTP(rec, req)
@@ -512,7 +521,22 @@ func TestServeHTTPHonorsTargetPortHeader(t *testing.T) {
 					t.Errorf("%s leaked to the actor upstream: %q", header, got)
 				}
 			}
+			// The router does not strip it either, so every path agrees.
+			if got := gotHost.Get(TargetBranchHeader); got != tt.targetBranch {
+				t.Errorf("%s = %q at the actor upstream, want %q", TargetBranchHeader, got, tt.targetBranch)
+			}
 		})
+	}
+}
+
+func TestBranchFromHost(t *testing.T) {
+	if got, ok := BranchFromHost(BranchHost("b0")); !ok || got != "b0" {
+		t.Errorf("BranchFromHost(BranchHost(b0)) = %q, %v, want b0, true", got, ok)
+	}
+	for _, host := range []string{"169.254.17.2", "actor.internal", branchHostSuffix} {
+		if got, ok := BranchFromHost(host); ok {
+			t.Errorf("BranchFromHost(%q) = %q, true, want no branch", host, got)
+		}
 	}
 }
 

@@ -512,6 +512,9 @@ func (s *RPCService) SuspendActor(ctx context.Context, req *ateapi.SuspendActorR
 	actorRef := resources.ActorRefFromObjectRef(req.GetActor())
 	setSpanActorRefAttributes(ctx, actorRef)
 
+	if err := s.refuseSuspendWithBranches(ctx, actorRef); err != nil {
+		return nil, err
+	}
 	actor, err := s.actorWorkflow.SuspendActor(ctx, actorRef, suspendModeFromOptions(req.GetOptions()))
 	if err != nil {
 		if errors.Is(err, store.ErrVersionConflict) {

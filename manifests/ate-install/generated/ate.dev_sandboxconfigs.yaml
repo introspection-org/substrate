@@ -135,6 +135,14 @@ spec:
                         schema is intentionally generic; per-class requirements are enforced by
                         a ValidatingAdmissionPolicy.
                       type: object
+                    liveFork:
+                      description: |-
+                        liveFork says this version's runtime can fork a running sandbox, and
+                        has workers run its sandboxes so that it can. Only a gVisor runtime
+                        built for it can, and workers refuse such a sandbox unless the LiveFork
+                        preview gate is on. A snapshot taken on this version restores only on
+                        this version.
+                      type: boolean
                     name:
                       description: |-
                         name identifies this version within its SandboxConfig. It is a DNS label
@@ -171,6 +179,9 @@ spec:
             - message: the version named by defaultVersion must not be Disabled
               rule: '!self.versions.exists(v, v.name == self.defaultVersion && has(v.state)
                 && v.state == ''Disabled'')'
+            - message: liveFork is only for the gvisor sandbox class
+              rule: '!has(self.sandboxClass) || self.sandboxClass == ''gvisor'' ||
+                !self.versions.exists(v, has(v.liveFork) && v.liveFork)'
         required:
         - spec
         type: object
