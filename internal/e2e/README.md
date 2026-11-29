@@ -118,9 +118,9 @@ $ hack/run-e2e-kind.sh -v -run TestForkActor ./internal/e2e/suites/livefork -arg
 ```
 
 A lane that staged one sets `E2E_REQUIRE_LIVEFORK=true`, which turns the skip
-into a failure. CI stages one where the repository variables
-`LIVEFORK_TTC_ZIP_URL` and `LIVEFORK_TTC_ZIP_SHA256` name a TimeTravelContainer
-release archive.
+into a failure. CI's gVisor preview lane stages the TimeTravelContainer build
+pinned in `pr-workflow.yaml`; the repository variables `LIVEFORK_TTC_ZIP_URL`
+and `LIVEFORK_TTC_ZIP_SHA256` name another.
 
 ## After a failure
 
