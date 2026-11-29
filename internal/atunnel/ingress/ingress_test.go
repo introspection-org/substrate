@@ -516,10 +516,14 @@ func TestServeHTTPHonorsTargetPortHeader(t *testing.T) {
 			if gotHost.Get("Host") != "client.example" {
 				t.Errorf("Host header changed to %q", gotHost.Get("Host"))
 			}
-			for _, header := range []string{TargetPortHeader, TargetBranchHeader, atenet.TargetActorHeader} {
+			for _, header := range []string{TargetPortHeader, atenet.TargetActorHeader} {
 				if got := gotHost.Get(header); got != "" {
 					t.Errorf("%s leaked to the actor upstream: %q", header, got)
 				}
+			}
+			// The router does not strip it either, so every path agrees.
+			if got := gotHost.Get(TargetBranchHeader); got != tt.targetBranch {
+				t.Errorf("%s = %q at the actor upstream, want %q", TargetBranchHeader, got, tt.targetBranch)
 			}
 		})
 	}

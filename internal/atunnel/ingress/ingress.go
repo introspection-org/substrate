@@ -52,7 +52,9 @@ const (
 	// request; stripped before the request reaches the actor.
 	TargetPortHeader = "X-Ate-Target-Port"
 	// TargetBranchHeader names the branch of the target actor that a request
-	// is for. Without it the request is for the actor's main branch.
+	// is for. Without it the request is for the actor's main branch. It
+	// reaches the branch: the router replays a refused request from its
+	// headers, so nothing on the way may strip it.
 	TargetBranchHeader = "Ate-Target-Branch"
 	// branchHostSuffix ends the host a branch is dialed at.
 	branchHostSuffix = ".branch.ate.internal"
@@ -215,7 +217,6 @@ func newActorProxy(upstream *url.URL, dial DialFunc) *httputil.ReverseProxy {
 			if branch, ok := targetBranch(pr.In.Header); ok {
 				pr.Out.URL.Host = net.JoinHostPort(BranchHost(branch), pr.Out.URL.Port())
 			}
-			pr.Out.Header.Del(TargetBranchHeader)
 			pr.SetXForwarded()
 		},
 		// Prevent untrusted actor responses from spoofing routing rejections

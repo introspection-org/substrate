@@ -327,7 +327,7 @@ func TestXdsServer_ActorTunnelRoutes(t *testing.T) {
 	}
 
 	for _, r := range routes {
-		if got, want := r.GetRequestHeadersToRemove(), []string{atenet.TargetActorHeader, atunnelingress.TargetBranchHeader}; !slices.Equal(got, want) {
+		if got, want := r.GetRequestHeadersToRemove(), []string{atenet.TargetActorHeader}; !slices.Equal(got, want) {
 			t.Errorf("route to %s removes %v, want %v: nothing else strips them before the actor", r.GetRoute().GetCluster(), got, want)
 		}
 		if got := r.GetRequestHeadersToAdd(); len(got) != 0 {

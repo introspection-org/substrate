@@ -1201,8 +1201,11 @@ func (x *XdsServer) buildActorTunnelRoutes() []*routev3.Route {
 			Action: &routev3.Route_Route{
 				Route: x.workloadRouteAction(cluster),
 			},
-			// Nothing past this point strips them before the actor.
-			RequestHeadersToRemove: []string{atenet.TargetActorHeader, atunnelingress.TargetBranchHeader},
+			// Nothing past this point strips it before the actor. The branch
+			// header stays: the ingress cache replays a refused request from
+			// these headers, and without it the replay would reach the actor
+			// itself instead of failing as the first try did.
+			RequestHeadersToRemove: []string{atenet.TargetActorHeader},
 		}
 	}
 	grpcHeaders := []*routev3.HeaderMatcher{
