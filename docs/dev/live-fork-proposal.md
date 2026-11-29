@@ -258,11 +258,19 @@ and have not been tested against a workload.
 ## Steps
 
 1. This document.
-2. Done, and unit tested only: a `SandboxConfig` version declares a forkable
+2. Written, unit tested only: a `SandboxConfig` version declares a forkable
    runtime with `liveFork`, and `ateworker-gvisor` launches its actors on
-   `--network=ttc` behind the `LiveFork` preview gate. It has not run on a
-   cluster. The existing e2e tests have to pass in that mode, and container
-   logs are not collected in it.
-3. The worker forks, and runs and stops processes in a branch.
-4. The API and the router expose branches.
-5. Suspend with branches.
+   `--network=ttc` behind the `LiveFork` preview gate.
+3. Written, unit tested only: `ForkActor` and `DeleteActorBranch`, through
+   ate-api, atelet and the worker. The worker holds the limits in the table
+   above and ends branches before a checkpoint.
+4. Written, unit tested only: a request names a branch with
+   `Ate-Target-Branch`, which the router carries to the worker.
+5. Not written: an e2e test, and a CI job that gives a kind cluster a forkable
+   runtime to run it on. None of steps 2 to 4 has run on a cluster.
+6. Not written: `kubectl ate` commands, listing an actor's branches, saving a
+   branch at suspend, collecting container logs in this mode.
+
+The router pools tunnels by a key that now holds the branch header, which a
+client sets. A client can make the router open a tunnel per name it invents;
+the worker refuses a name that is no branch of the actor.
