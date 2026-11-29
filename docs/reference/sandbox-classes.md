@@ -55,6 +55,21 @@ Neither sandbox class mounts anything at `/run`. As with containerd, `/run` is p
 
 Volumes cannot mount at `/dev`, or at or under `/dev/pts`, `/proc`, or `/sys`.
 
+## Live fork
+
+Preview, behind the `LiveFork` [gate](../dev/preview-gates.md), and `gvisor` only.
+
+A `SandboxConfig` version with `liveFork: true` names a gVisor runtime that can fork a running sandbox, such as [TimeTravelContainer](https://github.com/NVlabs/TimeTravelContainer). Its `gvisor` asset must unpack to a `runsc` that is that runtime, with no `gvisor-bin/` from another release beside it, and the runtime must accept `runsc port-forward` on a sandbox with no root container.
+
+`ateworker-gvisor` runs an actor on such a version differently:
+
+- The sandbox uses the runtime's own network device (`--network=ttc --ttc-network-nat`) and reaches its file systems through the gofer (`--directfs=false --overlay2=all:memory`). A fork cannot clone a host file descriptor.
+- The Sentry is started inside the actor's network namespace, and the worker fails the actor if it finds it anywhere else. Outbound traffic then leaves through the actor's veth and its egress path, as on other versions.
+- The sandbox is not on the veth. A peer reaches a port of it through a `runsc port-forward` that the worker starts in the actor's namespace on first use.
+- Each container's output goes to a console inside the Sentry. The worker does not collect it yet, so the actor's containers log nothing.
+
+Nothing forks an actor yet: there is no API call for it. See the [proposal](../dev/live-fork-proposal.md).
+
 ## Snapshots (`VOLUMES`, `ROOTFS`, and `MEMORY`)
 
 On both classes, a `MEMORY` restore prefers a worker that offers a runtime compatible with the snapshot's `sandboxRuntime`. If none of those workers has room, a durable snapshot restores its `ROOTFS` state on any eligible worker of the same class and cold-boots under that worker's default runtime. See `sandboxRuntime` in [Snapshot Storage Layout](api-guide.md#snapshot-storage-layout).
