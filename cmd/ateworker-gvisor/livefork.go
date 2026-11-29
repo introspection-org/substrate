@@ -23,11 +23,16 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"go.ate.dev/substrate/internal/apierror"
 	"go.ate.dev/substrate/internal/ateworker/actornet"
+	"go.ate.dev/substrate/internal/ateworker/cgroup"
+	"go.ate.dev/substrate/internal/ateworkervalidation"
+	"go.ate.dev/substrate/internal/atunnel/ingress"
+	"go.ate.dev/substrate/internal/ocispec"
 	"go.ate.dev/substrate/internal/preview"
 	"go.ate.dev/substrate/internal/proto/ateworkerpb"
 )
@@ -41,6 +46,18 @@ const firstForwardPort = 18080
 
 // forwardListenTimeout bounds the wait for a new forwarder to listen.
 const forwardListenTimeout = 5 * time.Second
+
+const (
+	// maxBranches is how many branches a sandbox may have besides main.
+	maxBranches = 8
+	// branchLifetime is how long a branch lives. An actor cannot be
+	// suspended with its branches, so they do not outlive this.
+	branchLifetime = 10 * time.Minute
+	// forkMemoryFraction is the share of the actor's memory limit above
+	// which it is not forked. Branches share the limit, and what they write
+	// to the Sentry's own file systems gets the Sentry killed at it.
+	forkMemoryFraction = 0.5
+)
 
 // checkLiveFork rejects a request for a forkable sandbox when the gate is off.
 func checkLiveFork(liveFork bool) error {
@@ -76,6 +93,8 @@ type liveForkSandbox struct {
 	mu         sync.Mutex
 	forwarders map[forwardKey]*forwarder
 	nextPort   int
+	// branches holds, for each branch besides main, the timer that ends it.
+	branches map[string]*time.Timer
 }
 
 func newLiveForkSandbox(rcmd *runsc, session *actornet.SandboxSession, containers []*ateworkerpb.Container) (*liveForkSandbox, error) {
@@ -88,6 +107,7 @@ func newLiveForkSandbox(rcmd *runsc, session *actornet.SandboxSession, container
 		container:  containers[0].GetName(),
 		forwarders: map[forwardKey]*forwarder{},
 		nextPort:   firstForwardPort,
+		branches:   map[string]*time.Timer{},
 	}, nil
 }
 
@@ -143,7 +163,8 @@ func (l *liveForkSandbox) address(ctx context.Context, branch string, port int) 
 	return address, nil
 }
 
-// stop kills the sandbox's forwarders.
+// stop kills the sandbox's forwarders and forgets its branches. The branches
+// go with the sandbox.
 func (l *liveForkSandbox) stop() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -151,11 +172,17 @@ func (l *liveForkSandbox) stop() {
 		_ = fw.process.Kill()
 		delete(l.forwarders, key)
 	}
+	for name, timer := range l.branches {
+		timer.Stop()
+		delete(l.branches, name)
+	}
 }
 
-// dial connects to address in the sandbox's main branch through a forwarder.
+// dial connects to address in the sandbox through a forwarder. The host
+// names a branch (see ingress.BranchHost) or, as the actor's own address
+// does, the main branch.
 func (l *liveForkSandbox) dial(ctx context.Context, network, address string) (net.Conn, error) {
-	_, portStr, err := net.SplitHostPort(address)
+	host, portStr, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
 	}
@@ -163,11 +190,105 @@ func (l *liveForkSandbox) dial(ctx context.Context, network, address string) (ne
 	if err != nil {
 		return nil, fmt.Errorf("port %q of a forkable sandbox: %w", portStr, err)
 	}
-	forwarded, err := l.address(ctx, mainBranch, port)
+	branch := mainBranch
+	if named, ok := ingress.BranchFromHost(host); ok {
+		l.mu.Lock()
+		_, exists := l.branches[named]
+		l.mu.Unlock()
+		if !exists {
+			return nil, fmt.Errorf("the actor has no branch %q", named)
+		}
+		branch = named
+	}
+	forwarded, err := l.address(ctx, branch, port)
 	if err != nil {
 		return nil, err
 	}
 	return l.session.Dialer()(ctx, network, forwarded)
+}
+
+// branchArgs builds the argv of `runsc timetravel <sandbox> <verb> <branch>`.
+func (r *runsc) branchArgs(verb, branch string) []string {
+	return append(r.buildArgs("timetravel", ocispec.SandboxID), verb, branch)
+}
+
+// fork makes branch from the sandbox's main branch. memoryCurrent and
+// memoryLimit are the actor's, in bytes; a limit of 0 is no limit.
+func (l *liveForkSandbox) fork(ctx context.Context, branch string, memoryCurrent, memoryLimit int64) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if branch == mainBranch {
+		return apierror.InvalidArgument("%q is the sandbox's own branch", mainBranch)
+	}
+	if _, ok := l.branches[branch]; ok {
+		return apierror.AlreadyExists("the actor has a branch %q", branch)
+	}
+	if len(l.branches) >= maxBranches {
+		return apierror.ResourceExhausted("the actor has %d branches, the most it may have", maxBranches)
+	}
+	if memoryLimit > 0 && float64(memoryCurrent) > forkMemoryFraction*float64(memoryLimit) {
+		return apierror.ResourceExhausted("the actor uses %d of its %d bytes of memory, too much to fork", memoryCurrent, memoryLimit)
+	}
+
+	// Not the request's context: a fork cut short would leave a branch the
+	// worker does not know.
+	cmd := l.rcmd.command(context.WithoutCancel(ctx), l.rcmd.branchArgs("fork", branch))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("while forking branch %q: %w: %s", branch, err, lastLine(out))
+	}
+	l.branches[branch] = time.AfterFunc(branchLifetime, func() {
+		if err := l.destroy(context.Background(), branch); err != nil {
+			slog.Warn("Failed to end a branch at its lifetime", slog.String("actorUID", l.rcmd.actorUID), slog.String("branch", branch), slog.Any("err", err))
+		}
+	})
+	return nil
+}
+
+// destroy ends branch and its forwarders.
+func (l *liveForkSandbox) destroy(ctx context.Context, branch string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.destroyLocked(ctx, branch)
+}
+
+func (l *liveForkSandbox) destroyLocked(ctx context.Context, branch string) error {
+	timer, ok := l.branches[branch]
+	if !ok {
+		return apierror.NotFound("the actor has no branch %q", branch)
+	}
+	cmd := l.rcmd.command(context.WithoutCancel(ctx), l.rcmd.branchArgs("destroy", branch))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("while destroying branch %q: %w: %s", branch, err, lastLine(out))
+	}
+	timer.Stop()
+	delete(l.branches, branch)
+	for key, fw := range l.forwarders {
+		if key.branch == branch {
+			_ = fw.process.Kill()
+			delete(l.forwarders, key)
+		}
+	}
+	return nil
+}
+
+// discardBranches destroys every branch besides main. `runsc checkpoint`
+// saves main and drops the others without an error, so they are ended first,
+// where a failure shows.
+func (l *liveForkSandbox) discardBranches(ctx context.Context) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for branch := range l.branches {
+		if err := l.destroyLocked(ctx, branch); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lastLine returns the last non-empty line of out.
+func lastLine(out []byte) string {
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	return lines[len(lines)-1]
 }
 
 // verifySandboxNetNS fails unless the Sentry of a forkable sandbox runs in the
@@ -211,4 +332,83 @@ func (s *AteWorkerService) hostedLiveFork(actorUID string) bool {
 	defer s.actorsMu.RUnlock()
 	hosted := s.actors[actorUID]
 	return hosted != nil && hosted.forkable
+}
+
+// liveForkOf returns the forkable sandbox of the actor hosted here and the
+// actor's memory limit.
+func (s *AteWorkerService) liveForkOf(actorUID string) (*liveForkSandbox, int64, error) {
+	s.actorsMu.RLock()
+	defer s.actorsMu.RUnlock()
+	hosted := s.actors[actorUID]
+	if hosted == nil {
+		return nil, 0, apierror.NotFound("actor %s is not running on this worker", actorUID)
+	}
+	if hosted.liveFork == nil {
+		return nil, 0, apierror.FailedPrecondition("actor %s does not run on a runtime that can fork", actorUID)
+	}
+	return hosted.liveFork, hosted.memoryBytes, nil
+}
+
+// ForkWorkload forks a branch from the main branch of an actor's sandbox.
+func (s *AteWorkerService) ForkWorkload(ctx context.Context, req *ateworkerpb.ForkWorkloadRequest) (*ateworkerpb.ForkWorkloadResponse, error) {
+	if err := ateworkervalidation.ValidateForkWorkloadRequest(ctx, req); err != nil {
+		return nil, err
+	}
+	if err := checkLiveFork(true); err != nil {
+		return nil, err
+	}
+	if !s.locks.Lock(ctx, req.GetActorUid()) {
+		return nil, fmt.Errorf("gave up waiting for the actor's lock: %w", ctx.Err())
+	}
+	defer s.locks.Unlock(req.GetActorUid())
+
+	liveFork, memoryLimit, err := s.liveForkOf(req.GetActorUid())
+	if err != nil {
+		return nil, err
+	}
+	var memoryCurrent int64
+	if memoryLimit > 0 {
+		if memoryCurrent, err = cgroup.ActorLeafMemory(req.GetActorUid()); err != nil {
+			return nil, fmt.Errorf("while reading the actor's memory: %w", err)
+		}
+	}
+	if err := liveFork.fork(ctx, req.GetBranch(), memoryCurrent, memoryLimit); err != nil {
+		return nil, err
+	}
+	return &ateworkerpb.ForkWorkloadResponse{}, nil
+}
+
+// DeleteWorkloadBranch destroys a branch that ForkWorkload made.
+func (s *AteWorkerService) DeleteWorkloadBranch(ctx context.Context, req *ateworkerpb.DeleteWorkloadBranchRequest) (*ateworkerpb.DeleteWorkloadBranchResponse, error) {
+	if err := ateworkervalidation.ValidateDeleteWorkloadBranchRequest(ctx, req); err != nil {
+		return nil, err
+	}
+	if !s.locks.Lock(ctx, req.GetActorUid()) {
+		return nil, fmt.Errorf("gave up waiting for the actor's lock: %w", ctx.Err())
+	}
+	defer s.locks.Unlock(req.GetActorUid())
+
+	liveFork, _, err := s.liveForkOf(req.GetActorUid())
+	if err != nil {
+		return nil, err
+	}
+	if err := liveFork.destroy(ctx, req.GetBranch()); err != nil {
+		return nil, err
+	}
+	return &ateworkerpb.DeleteWorkloadBranchResponse{}, nil
+}
+
+// discardBranches ends the branches of the actor's sandbox before it is
+// checkpointed.
+func (s *AteWorkerService) discardBranches(ctx context.Context, actorUID string) error {
+	s.actorsMu.RLock()
+	var liveFork *liveForkSandbox
+	if hosted := s.actors[actorUID]; hosted != nil {
+		liveFork = hosted.liveFork
+	}
+	s.actorsMu.RUnlock()
+	if liveFork == nil {
+		return nil
+	}
+	return liveFork.discardBranches(ctx)
 }

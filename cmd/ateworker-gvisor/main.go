@@ -884,6 +884,10 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 		liveFork:       s.hostedLiveFork(req.GetActorUid()),
 	}
 
+	if err := s.discardBranches(ctx, req.GetActorUid()); err != nil {
+		return nil, fmt.Errorf("while discarding the actor's branches: %w", err)
+	}
+
 	checkpointPath := req.GetActorDirs().GetCheckpointDir()
 	// Clear any partial files from a previous failed attempt.
 	if err := os.RemoveAll(checkpointPath); err != nil {

@@ -103,7 +103,38 @@ service Worker {
   // TerminateWorkload stops and deletes container workloads and cleans up
   // network and bundle overlays on the worker.
   rpc TerminateWorkload(TerminateWorkloadRequest) returns (TerminateWorkloadResponse) {}
+
+  // ForkWorkload forks a branch from the main branch of a running actor's
+  // sandbox. The sandbox must have been run or restored with live_fork.
+  rpc ForkWorkload(ForkWorkloadRequest) returns (ForkWorkloadResponse) {}
+
+  // DeleteWorkloadBranch destroys a branch that ForkWorkload made.
+  rpc DeleteWorkloadBranch(DeleteWorkloadBranchRequest) returns (DeleteWorkloadBranchResponse) {}
 }
+
+message ForkWorkloadRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+  // The new branch's name, unique among the actor's branches.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+}
+
+message ForkWorkloadResponse {}
+
+message DeleteWorkloadBranchRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+}
+
+message DeleteWorkloadBranchResponse {}
 
 // ActorDirs is the set of per-actor directories atelet prepares on the volume
 // it shares with the worker. The worker takes them from the RPC instead of deriving

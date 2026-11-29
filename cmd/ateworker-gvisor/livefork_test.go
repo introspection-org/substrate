@@ -18,9 +18,16 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
+	"reflect"
 	"testing"
+	"time"
 
+	"google.golang.org/grpc/codes"
+
+	"go.ate.dev/substrate/internal/apierror"
+	"go.ate.dev/substrate/internal/ocispec"
 	"go.ate.dev/substrate/internal/preview"
 	"go.ate.dev/substrate/internal/proto/ateworkerpb"
 )
@@ -78,5 +85,70 @@ func TestNewLiveForkSandboxNeedsAContainer(t *testing.T) {
 	}
 	if l.container != "app" {
 		t.Errorf("forwarders name container %q, want the first, app", l.container)
+	}
+}
+
+// The refusals come before runsc is run, so a sandbox with no runsc shows them.
+func TestForkRefusals(t *testing.T) {
+	const limit = 1 << 30
+	newSandbox := func(branches int) *liveForkSandbox {
+		l, err := newLiveForkSandbox(&runsc{path: "/nonexistent/runsc", actorDirs: testActorDirs, flags: mustFlagStore(t)}, nil, []*ateworkerpb.Container{{Name: "app"}})
+		if err != nil {
+			t.Fatalf("newLiveForkSandbox() = %v", err)
+		}
+		for i := range branches {
+			l.branches[fmt.Sprintf("b%d", i)] = time.NewTimer(time.Hour)
+		}
+		t.Cleanup(l.stop)
+		return l
+	}
+	tests := []struct {
+		name     string
+		branches int
+		branch   string
+		current  int64
+		limit    int64
+		want     codes.Code
+	}{
+		{name: "the main branch", branch: mainBranch, want: codes.InvalidArgument},
+		{name: "a branch that exists", branches: 1, branch: "b0", want: codes.AlreadyExists},
+		{name: "one branch too many", branches: maxBranches, branch: "new", want: codes.ResourceExhausted},
+		{name: "above half the memory limit", branch: "new", current: limit/2 + 1, limit: limit, want: codes.ResourceExhausted},
+		// Passes the checks and fails only at the missing runsc.
+		{name: "at half the memory limit", branch: "new", current: limit / 2, limit: limit, want: codes.Internal},
+		{name: "no memory limit", branch: "new", current: limit, want: codes.Internal},
+		{name: "the last branch allowed", branches: maxBranches - 1, branch: "new", want: codes.Internal},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := newSandbox(tt.branches)
+			err := l.fork(context.Background(), tt.branch, tt.current, tt.limit)
+			if got := apierror.Code(err); got != tt.want {
+				t.Errorf("fork() = %v (%v), want code %v", err, got, tt.want)
+			}
+			if _, ok := l.branches["new"]; ok {
+				t.Error("fork() recorded a branch it did not make")
+			}
+		})
+	}
+}
+
+func TestDestroyUnknownBranch(t *testing.T) {
+	l, err := newLiveForkSandbox(&runsc{}, nil, []*ateworkerpb.Container{{Name: "app"}})
+	if err != nil {
+		t.Fatalf("newLiveForkSandbox() = %v", err)
+	}
+	if got := apierror.Code(l.destroy(context.Background(), "missing")); got != codes.NotFound {
+		t.Errorf("destroy() of an unknown branch = %v, want NotFound", got)
+	}
+}
+
+func TestBranchArgs(t *testing.T) {
+	r := &runsc{path: "/usr/bin/runsc", actorUID: "test-actor-123", actorDirs: testActorDirs, flags: mustFlagStore(t), liveFork: true}
+	got := r.branchArgs("fork", "b0")
+	want := append([]string{"-global1", "-global2"}, liveForkFlags...)
+	want = append(want, "-root", "/node/actors/test-actor-123/runsc-state", "timetravel", ocispec.SandboxID, "fork", "b0")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("branchArgs() = %v, want %v", got, want)
 	}
 }
