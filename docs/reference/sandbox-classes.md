@@ -73,10 +73,10 @@ A `SandboxConfig` version with `liveFork: true` names a gVisor runtime that can 
 `ForkActor` makes a branch of a RUNNING actor on such a version: a copy of its running state inside the same sandbox, with the actor's identity and egress policy. A request reaches a branch with the `Ate-Target-Branch` header beside the actor's own routing. The branch sees that header; a request that names a branch the actor does not have fails with a 503 and never reaches the actor itself. `DiscardActorBranch` ends one.
 
 - An actor has at most 8 branches.
-- A branch lives until it is discarded or its actor is suspended or deleted. Nothing ends one for being idle: as with an actor, that is the caller's to decide. Until then it holds what it wrote under the actor's memory limit.
+- A branch lives until it is discarded or its actor is deleted. Nothing ends one for being idle: as with an actor, that is the caller's to decide. Until then it holds what it wrote under the actor's memory limit.
 - `ForkActor` with `source_branch` forks a branch in turn. The new branch does not depend on its source: discarding the source leaves it running. Every branch still ends with the actor.
 - An actor above half its memory limit is not forked. Branches share the limit.
-- Suspending the actor ends its branches first. They are not in the snapshot.
+- `SuspendActor` fails with `FailedPrecondition` while the actor has branches, including branches of branches. A suspend keeps an actor's work, and a branch is not in the snapshot, so its work would be lost; the caller discards the branches first. A branch forked in the moment between that check and the checkpoint is ended by the worker.
 - A branch's outbound connections are reset when it is forked.
 
 See the [proposal](../dev/live-fork-proposal.md) for what is not built.

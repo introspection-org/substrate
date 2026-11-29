@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -56,6 +57,46 @@ func (s *RPCService) runningActorAtelet(ctx context.Context, ref *ateapi.ObjectR
 		return nil, nil, fmt.Errorf("while getting atelet conn for node %q: %w", nodeName, err)
 	}
 	return ateletpb.NewAteletClient(conn), actor, nil
+}
+
+// refuseSuspendWithBranches fails a suspend of an actor that has branches. A
+// suspend keeps an actor's work, and a branch is not in the snapshot: its
+// work would be lost by a call that loses nothing else. The caller discards
+// the branches first, which makes losing one its own decision.
+//
+// It looks before the suspend starts because a checkpoint the worker refuses
+// crashes the actor. A branch forked after it looked is ended by the worker.
+func (s *RPCService) refuseSuspendWithBranches(ctx context.Context, actorRef resources.ActorRef) error {
+	if !preview.IsEnabled(preview.GateLiveFork) {
+		return nil
+	}
+	actor, err := s.impl.GetActor(ctx, actorRef)
+	if err != nil || actor.GetStatus().GetState() != ateapi.ActorState_ACTOR_STATE_RUNNING {
+		// The suspend reports a missing actor, and no other state has branches.
+		return nil
+	}
+	nodeName := actor.GetStatus().GetWorkerAssignment().GetNodeName()
+	conn, err := s.dialer.DialForAteletOnNode(nodeName)
+	if err != nil {
+		return fmt.Errorf("while getting atelet conn for node %q: %w", nodeName, err)
+	}
+	resp, err := ateletpb.NewAteletClient(conn).ListBranches(ctx, &ateletpb.ListBranchesRequest{
+		WorkerPodUid: actor.GetStatus().GetWorkerAssignment().GetWorkerPodUid(),
+		ActorUid:     actor.GetMetadata().GetUid(),
+	})
+	switch status.Code(err) {
+	case codes.NotFound, codes.Unimplemented:
+		// The worker no longer runs the actor, or is one that cannot fork (a
+		// microVM worker, or one from before branches): no branch to lose.
+		return nil
+	}
+	if err != nil {
+		return branchStatusError(err)
+	}
+	if branches := resp.GetBranches(); len(branches) > 0 {
+		return apierror.FailedPrecondition("Actor %s has branches (%s) that a suspend would end; discard them first", actorRef, strings.Join(branches, ", "))
+	}
+	return nil
 }
 
 // ForkActor makes a branch of a running actor inside its sandbox.

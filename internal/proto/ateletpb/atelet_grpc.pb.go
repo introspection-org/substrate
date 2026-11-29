@@ -441,6 +441,7 @@ const (
 	Atelet_Terminate_FullMethodName       = "/atelet.Atelet/Terminate"
 	Atelet_Fork_FullMethodName            = "/atelet.Atelet/Fork"
 	Atelet_DeleteBranch_FullMethodName    = "/atelet.Atelet/DeleteBranch"
+	Atelet_ListBranches_FullMethodName    = "/atelet.Atelet/ListBranches"
 )
 
 // AteletClient is the client API for Atelet service.
@@ -509,6 +510,9 @@ type AteletClient interface {
 	Fork(ctx context.Context, in *ForkRequest, opts ...grpc.CallOption) (*ForkResponse, error)
 	// DeleteBranch destroys a branch that Fork made.
 	DeleteBranch(ctx context.Context, in *DeleteBranchRequest, opts ...grpc.CallOption) (*DeleteBranchResponse, error)
+	// ListBranches lists the branches Fork made of an actor's sandbox that
+	// still exist, whatever they were forked from.
+	ListBranches(ctx context.Context, in *ListBranchesRequest, opts ...grpc.CallOption) (*ListBranchesResponse, error)
 }
 
 type ateletClient struct {
@@ -599,6 +603,16 @@ func (c *ateletClient) DeleteBranch(ctx context.Context, in *DeleteBranchRequest
 	return out, nil
 }
 
+func (c *ateletClient) ListBranches(ctx context.Context, in *ListBranchesRequest, opts ...grpc.CallOption) (*ListBranchesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListBranchesResponse)
+	err := c.cc.Invoke(ctx, Atelet_ListBranches_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AteletServer is the server API for Atelet service.
 // All implementations must embed UnimplementedAteletServer
 // for forward compatibility.
@@ -665,6 +679,9 @@ type AteletServer interface {
 	Fork(context.Context, *ForkRequest) (*ForkResponse, error)
 	// DeleteBranch destroys a branch that Fork made.
 	DeleteBranch(context.Context, *DeleteBranchRequest) (*DeleteBranchResponse, error)
+	// ListBranches lists the branches Fork made of an actor's sandbox that
+	// still exist, whatever they were forked from.
+	ListBranches(context.Context, *ListBranchesRequest) (*ListBranchesResponse, error)
 	mustEmbedUnimplementedAteletServer()
 }
 
@@ -698,6 +715,9 @@ func (UnimplementedAteletServer) Fork(context.Context, *ForkRequest) (*ForkRespo
 }
 func (UnimplementedAteletServer) DeleteBranch(context.Context, *DeleteBranchRequest) (*DeleteBranchResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteBranch not implemented")
+}
+func (UnimplementedAteletServer) ListBranches(context.Context, *ListBranchesRequest) (*ListBranchesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListBranches not implemented")
 }
 func (UnimplementedAteletServer) mustEmbedUnimplementedAteletServer() {}
 func (UnimplementedAteletServer) testEmbeddedByValue()                {}
@@ -864,6 +884,24 @@ func _Atelet_DeleteBranch_Handler(srv interface{}, ctx context.Context, dec func
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Atelet_ListBranches_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListBranchesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AteletServer).ListBranches(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Atelet_ListBranches_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AteletServer).ListBranches(ctx, req.(*ListBranchesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Atelet_ServiceDesc is the grpc.ServiceDesc for Atelet service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -902,6 +940,10 @@ var Atelet_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteBranch",
 			Handler:    _Atelet_DeleteBranch_Handler,
+		},
+		{
+			MethodName: "ListBranches",
+			Handler:    _Atelet_ListBranches_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

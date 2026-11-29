@@ -110,6 +110,10 @@ service Worker {
 
   // DeleteWorkloadBranch destroys a branch that ForkWorkload made.
   rpc DeleteWorkloadBranch(DeleteWorkloadBranchRequest) returns (DeleteWorkloadBranchResponse) {}
+
+  // ListWorkloadBranches lists the branches ForkWorkload made of an actor's
+  // sandbox that still exist, whatever they were forked from.
+  rpc ListWorkloadBranches(ListWorkloadBranchesRequest) returns (ListWorkloadBranchesResponse) {}
 }
 
 message ForkWorkloadRequest {
@@ -140,6 +144,17 @@ message DeleteWorkloadBranchRequest {
 }
 
 message DeleteWorkloadBranchResponse {}
+
+message ListWorkloadBranchesRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+}
+
+message ListWorkloadBranchesResponse {
+  // The branches' names, sorted. Empty for a sandbox that cannot be forked.
+  repeated string branches = 1;
+}
 
 // ActorDirs is the set of per-actor directories atelet prepares on the volume
 // it shares with the worker. The worker takes them from the RPC instead of deriving

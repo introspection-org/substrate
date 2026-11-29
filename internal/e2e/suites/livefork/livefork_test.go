@@ -13,8 +13,8 @@
 // limitations under the License.
 
 // Package livefork covers forking a running actor: a branch starts with the
-// actor's state, the two diverge, a branch can be forked in turn, and a branch
-// ends when it is discarded or its actor is suspended. It needs a gVisor runtime that can fork, which no
+// actor's state, the two diverge, a branch can be forked in turn, a branch ends
+// when it is discarded, and an actor that has branches is not suspended. It needs a gVisor runtime that can fork, which no
 // install ships, so it skips unless the lane staged one (see
 // hack/stage-livefork-runtime-kind.sh) and named it in E2E_LIVEFORK_GVISOR_URL
 // and E2E_LIVEFORK_GVISOR_SHA256. E2E_REQUIRE_LIVEFORK=true turns that skip
@@ -129,7 +129,10 @@ func TestForkActor(t *testing.T) {
 	t.Cleanup(func() {
 		cctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
-		// DeleteActor requires the actor to be suspended.
+		// A failed test can leave branches, which refuse the suspend.
+		for _, name := range []string{"one", "base", "leaf", "two"} {
+			_, _ = clients.SubstrateAPI.DiscardActorBranch(cctx, &ateapi.DiscardActorBranchRequest{Actor: actor, Branch: name})
+		}
 		_, _ = clients.SubstrateAPI.SuspendActor(cctx, &ateapi.SuspendActorRequest{Actor: actor})
 		_, _ = clients.SubstrateAPI.DeleteActor(cctx, &ateapi.DeleteActorRequest{Actor: actor})
 	})
@@ -199,20 +202,39 @@ func TestForkActor(t *testing.T) {
 		t.Errorf("forking the discarded branch base: got %v, want NotFound", err)
 	}
 
-	// 6. Suspending the actor ends its branches	// 7. Suspending the actor ends its branches; the actor's state survives.
+	// 6. An actor with branches is not suspended: a suspend keeps the actor's
+	// work, and would end theirs. That holds for a branch of a branch too.
+	// Discarding them is the caller's decision, and then the suspend goes
+	// through and the actor's own state survives it.
 	fork(t, ctx, clients, actor, "two")
-	if got := read(t, ctx, rc, ref, "two"); got != "parent-later" {
-		t.Errorf("branch two read %q, want %q", got, "parent-later")
+	write(t, ctx, rc, ref, "two", "two")
+	if _, err := clients.SubstrateAPI.SuspendActor(ctx, &ateapi.SuspendActorRequest{Actor: actor}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("SuspendActor with branches leaf and two: got %v, want FailedPrecondition", err)
+	}
+	if got := read(t, ctx, rc, ref, "two"); got != "two" {
+		t.Errorf("after the refused suspend, branch two read %q, want %q", got, "two")
+	}
+	if got := read(t, ctx, rc, ref, "leaf"); got != "base" {
+		t.Errorf("after the refused suspend, branch leaf read %q, want %q", got, "base")
+	}
+	if _, err := clients.SubstrateAPI.DiscardActorBranch(ctx, &ateapi.DiscardActorBranchRequest{Actor: actor, Branch: "two"}); err != nil {
+		t.Fatalf("DiscardActorBranch two: %v", err)
+	}
+	if _, err := clients.SubstrateAPI.SuspendActor(ctx, &ateapi.SuspendActorRequest{Actor: actor}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("SuspendActor with branch leaf, forked from a branch: got %v, want FailedPrecondition", err)
+	}
+	if _, err := clients.SubstrateAPI.DiscardActorBranch(ctx, &ateapi.DiscardActorBranchRequest{Actor: actor, Branch: "leaf"}); err != nil {
+		t.Fatalf("DiscardActorBranch leaf: %v", err)
 	}
 	if _, err := clients.SubstrateAPI.SuspendActor(ctx, &ateapi.SuspendActorRequest{Actor: actor}); err != nil {
-		t.Fatalf("SuspendActor: %v", err)
+		t.Fatalf("SuspendActor with no branches: %v", err)
 	}
 	resume()
 	if got := read(t, ctx, rc, ref, ""); got != "parent-later" {
 		t.Errorf("after suspend and resume the actor read %q, want %q", got, "parent-later")
 	}
 	if ok, what := answers(t, ctx, rc, ref, "two"); ok {
-		t.Errorf("branch two still answers after its actor was suspended: %s", what)
+		t.Errorf("branch two answers after it was discarded and its actor suspended: %s", what)
 	}
 }
 

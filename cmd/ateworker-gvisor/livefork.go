@@ -20,8 +20,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -273,9 +275,17 @@ func (l *liveForkSandbox) destroyLocked(ctx context.Context, branch string) erro
 	return nil
 }
 
+// names returns the sandbox's branches besides main, sorted.
+func (l *liveForkSandbox) names() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Sorted(maps.Keys(l.branches))
+}
+
 // discardBranches destroys every branch besides main. `runsc checkpoint`
 // saves main and drops the others without an error, so they are ended first,
-// where a failure shows.
+// where a failure shows. The control API refuses to suspend an actor that has
+// branches, so this ends only one forked after it looked.
 func (l *liveForkSandbox) discardBranches(ctx context.Context) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -378,6 +388,24 @@ func (s *AteWorkerService) ForkWorkload(ctx context.Context, req *ateworkerpb.Fo
 		return nil, err
 	}
 	return &ateworkerpb.ForkWorkloadResponse{}, nil
+}
+
+// ListWorkloadBranches lists the branches of an actor's sandbox. A sandbox
+// that cannot be forked has none.
+func (s *AteWorkerService) ListWorkloadBranches(ctx context.Context, req *ateworkerpb.ListWorkloadBranchesRequest) (*ateworkerpb.ListWorkloadBranchesResponse, error) {
+	if err := ateworkervalidation.ValidateListWorkloadBranchesRequest(ctx, req); err != nil {
+		return nil, err
+	}
+	s.actorsMu.RLock()
+	hosted := s.actors[req.GetActorUid()]
+	s.actorsMu.RUnlock()
+	if hosted == nil {
+		return nil, apierror.NotFound("actor %s is not running on this worker", req.GetActorUid())
+	}
+	if hosted.liveFork == nil {
+		return &ateworkerpb.ListWorkloadBranchesResponse{}, nil
+	}
+	return &ateworkerpb.ListWorkloadBranchesResponse{Branches: hosted.liveFork.names()}, nil
 }
 
 // DeleteWorkloadBranch destroys a branch that ForkWorkload made.

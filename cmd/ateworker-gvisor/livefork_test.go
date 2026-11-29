@@ -136,6 +136,23 @@ func TestForkRefusals(t *testing.T) {
 	}
 }
 
+func TestBranchNames(t *testing.T) {
+	l, err := newLiveForkSandbox(&runsc{}, nil, []*ateworkerpb.Container{{Name: "app"}})
+	if err != nil {
+		t.Fatalf("newLiveForkSandbox() = %v", err)
+	}
+	if got := l.names(); len(got) != 0 {
+		t.Errorf("names() of a sandbox with no branches = %v, want none", got)
+	}
+	// A branch forked from a branch is listed like any other.
+	for _, name := range []string{"leaf", "base"} {
+		l.branches[name] = struct{}{}
+	}
+	if got, want := l.names(), []string{"base", "leaf"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("names() = %v, want %v", got, want)
+	}
+}
+
 func TestDestroyUnknownBranch(t *testing.T) {
 	l, err := newLiveForkSandbox(&runsc{}, nil, []*ateworkerpb.Container{{Name: "app"}})
 	if err != nil {

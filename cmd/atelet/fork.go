@@ -104,3 +104,21 @@ func (s *Atelet) DeleteBranch(ctx context.Context, req *ateletpb.DeleteBranchReq
 	}
 	return &ateletpb.DeleteBranchResponse{}, nil
 }
+
+// ListBranches lists the branches of an actor's sandbox. It takes no actor
+// lock: it only reads, and its caller decides on what it read before it takes
+// one.
+func (s *Atelet) ListBranches(ctx context.Context, req *ateletpb.ListBranchesRequest) (*ateletpb.ListBranchesResponse, error) {
+	if errs := apivalidation.ValidateListBranchesRequest(ctx, req); len(errs) > 0 {
+		return nil, resources.ToAPIError(errs)
+	}
+	client, err := s.dialWorker(ctx, req.GetWorkerPodUid())
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.ListWorkloadBranches(ctx, &ateworkerpb.ListWorkloadBranchesRequest{ActorUid: req.GetActorUid()})
+	if err != nil {
+		return nil, branchCallError("ListWorkloadBranches", err)
+	}
+	return &ateletpb.ListBranchesResponse{Branches: resp.GetBranches()}, nil
+}

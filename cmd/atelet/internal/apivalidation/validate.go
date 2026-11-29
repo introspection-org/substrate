@@ -59,6 +59,11 @@ func ValidateForkRequest(ctx context.Context, req *ateletpb.ForkRequest) field.E
 	return Validate_ForkRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
 }
 
+// ValidateListBranchesRequest runs the generated validation for req.
+func ValidateListBranchesRequest(ctx context.Context, req *ateletpb.ListBranchesRequest) field.ErrorList {
+	return Validate_ListBranchesRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
+}
+
 // ValidateDeleteBranchRequest runs the generated validation for req.
 func ValidateDeleteBranchRequest(ctx context.Context, req *ateletpb.DeleteBranchRequest) field.ErrorList {
 	return Validate_DeleteBranchRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)

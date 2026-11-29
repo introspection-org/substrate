@@ -84,6 +84,14 @@ func ValidateDeleteWorkloadBranchRequest(ctx context.Context, req *ateworkerpb.D
 	return nil
 }
 
+// ValidateListWorkloadBranchesRequest validates req at the RPC edge.
+func ValidateListWorkloadBranchesRequest(ctx context.Context, req *ateworkerpb.ListWorkloadBranchesRequest) error {
+	if errs := Validate_ListWorkloadBranchesRequest(ctx, createOp(), nil, req, nil); len(errs) > 0 {
+		return resources.ToAPIError(errs)
+	}
+	return nil
+}
+
 // GetActiveWorkloadStatsRequest has no fields, so validation-gen emits
 // nothing for it and there is no wrapper.
 
