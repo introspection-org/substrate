@@ -110,10 +110,6 @@ service Worker {
 
   // DeleteWorkloadBranch destroys a branch that ForkWorkload made.
   rpc DeleteWorkloadBranch(DeleteWorkloadBranchRequest) returns (DeleteWorkloadBranchResponse) {}
-
-  // ExtendWorkloadBranch sets anew how long a branch that ForkWorkload made
-  // lives.
-  rpc ExtendWorkloadBranch(ExtendWorkloadBranchRequest) returns (ExtendWorkloadBranchResponse) {}
 }
 
 message ForkWorkloadRequest {
@@ -125,16 +121,11 @@ message ForkWorkloadRequest {
   // +k8s:required
   // +k8s:format=k8s-short-name
   string branch = 2;
-  // How long the branch lives without being used. 0 is the worker's default.
-  //
-  // +k8s:optional
-  // +k8s:minimum=0
-  int64 ttl_seconds = 3;
   // The branch to fork. Empty is the sandbox's main branch.
   //
   // +k8s:optional
   // +k8s:format=k8s-short-name
-  string source_branch = 4;
+  string source_branch = 3;
 }
 
 message ForkWorkloadResponse {}
@@ -149,22 +140,6 @@ message DeleteWorkloadBranchRequest {
 }
 
 message DeleteWorkloadBranchResponse {}
-
-message ExtendWorkloadBranchRequest {
-  // +k8s:required
-  // +k8s:format=k8s-uuid
-  string actor_uid = 1;
-  // +k8s:required
-  // +k8s:format=k8s-short-name
-  string branch = 2;
-  // How long the branch now lives without being used. 0 keeps the one it has.
-  //
-  // +k8s:optional
-  // +k8s:minimum=0
-  int64 ttl_seconds = 3;
-}
-
-message ExtendWorkloadBranchResponse {}
 
 // ActorDirs is the set of per-actor directories atelet prepares on the volume
 // it shares with the worker. The worker takes them from the RPC instead of deriving

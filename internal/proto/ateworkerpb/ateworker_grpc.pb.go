@@ -41,7 +41,6 @@ const (
 	Worker_TerminateWorkload_FullMethodName      = "/ateworker.Worker/TerminateWorkload"
 	Worker_ForkWorkload_FullMethodName           = "/ateworker.Worker/ForkWorkload"
 	Worker_DeleteWorkloadBranch_FullMethodName   = "/ateworker.Worker/DeleteWorkloadBranch"
-	Worker_ExtendWorkloadBranch_FullMethodName   = "/ateworker.Worker/ExtendWorkloadBranch"
 )
 
 // WorkerClient is the client API for Worker service.
@@ -133,9 +132,6 @@ type WorkerClient interface {
 	ForkWorkload(ctx context.Context, in *ForkWorkloadRequest, opts ...grpc.CallOption) (*ForkWorkloadResponse, error)
 	// DeleteWorkloadBranch destroys a branch that ForkWorkload made.
 	DeleteWorkloadBranch(ctx context.Context, in *DeleteWorkloadBranchRequest, opts ...grpc.CallOption) (*DeleteWorkloadBranchResponse, error)
-	// ExtendWorkloadBranch sets anew how long a branch that ForkWorkload made
-	// lives.
-	ExtendWorkloadBranch(ctx context.Context, in *ExtendWorkloadBranchRequest, opts ...grpc.CallOption) (*ExtendWorkloadBranchResponse, error)
 }
 
 type workerClient struct {
@@ -220,16 +216,6 @@ func (c *workerClient) DeleteWorkloadBranch(ctx context.Context, in *DeleteWorkl
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteWorkloadBranchResponse)
 	err := c.cc.Invoke(ctx, Worker_DeleteWorkloadBranch_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *workerClient) ExtendWorkloadBranch(ctx context.Context, in *ExtendWorkloadBranchRequest, opts ...grpc.CallOption) (*ExtendWorkloadBranchResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ExtendWorkloadBranchResponse)
-	err := c.cc.Invoke(ctx, Worker_ExtendWorkloadBranch_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -325,9 +311,6 @@ type WorkerServer interface {
 	ForkWorkload(context.Context, *ForkWorkloadRequest) (*ForkWorkloadResponse, error)
 	// DeleteWorkloadBranch destroys a branch that ForkWorkload made.
 	DeleteWorkloadBranch(context.Context, *DeleteWorkloadBranchRequest) (*DeleteWorkloadBranchResponse, error)
-	// ExtendWorkloadBranch sets anew how long a branch that ForkWorkload made
-	// lives.
-	ExtendWorkloadBranch(context.Context, *ExtendWorkloadBranchRequest) (*ExtendWorkloadBranchResponse, error)
 	mustEmbedUnimplementedWorkerServer()
 }
 
@@ -361,9 +344,6 @@ func (UnimplementedWorkerServer) ForkWorkload(context.Context, *ForkWorkloadRequ
 }
 func (UnimplementedWorkerServer) DeleteWorkloadBranch(context.Context, *DeleteWorkloadBranchRequest) (*DeleteWorkloadBranchResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteWorkloadBranch not implemented")
-}
-func (UnimplementedWorkerServer) ExtendWorkloadBranch(context.Context, *ExtendWorkloadBranchRequest) (*ExtendWorkloadBranchResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ExtendWorkloadBranch not implemented")
 }
 func (UnimplementedWorkerServer) mustEmbedUnimplementedWorkerServer() {}
 func (UnimplementedWorkerServer) testEmbeddedByValue()                {}
@@ -530,24 +510,6 @@ func _Worker_DeleteWorkloadBranch_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
-func _Worker_ExtendWorkloadBranch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ExtendWorkloadBranchRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(WorkerServer).ExtendWorkloadBranch(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Worker_ExtendWorkloadBranch_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(WorkerServer).ExtendWorkloadBranch(ctx, req.(*ExtendWorkloadBranchRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // Worker_ServiceDesc is the grpc.ServiceDesc for Worker service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -586,10 +548,6 @@ var Worker_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteWorkloadBranch",
 			Handler:    _Worker_DeleteWorkloadBranch_Handler,
-		},
-		{
-			MethodName: "ExtendWorkloadBranch",
-			Handler:    _Worker_ExtendWorkloadBranch_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

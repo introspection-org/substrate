@@ -76,12 +76,6 @@ func ValidateForkActorRequest(ctx context.Context, req *ateapi.ForkActorRequest)
 	return Validate_ForkActorRequest(ctx, op, nil, req, nil)
 }
 
-func ValidateExtendActorBranchRequest(ctx context.Context, req *ateapi.ExtendActorBranchRequest) field.ErrorList {
-	// Call the generated validation.
-	op := MakeCreateOp(ctx)
-	return Validate_ExtendActorBranchRequest(ctx, op, nil, req, nil)
-}
-
 func ValidateDiscardActorBranchRequest(ctx context.Context, req *ateapi.DiscardActorBranchRequest) field.ErrorList {
 	// Call the generated validation.
 	op := MakeCreateOp(ctx)

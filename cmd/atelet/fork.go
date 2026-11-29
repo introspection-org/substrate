@@ -77,7 +77,6 @@ func (s *Atelet) Fork(ctx context.Context, req *ateletpb.ForkRequest) (*ateletpb
 	if _, err := client.ForkWorkload(ctx, &ateworkerpb.ForkWorkloadRequest{
 		ActorUid:     req.GetActorUid(),
 		Branch:       req.GetBranch(),
-		TtlSeconds:   req.GetTtlSeconds(),
 		SourceBranch: req.GetSourceBranch(),
 	}); err != nil {
 		return nil, branchCallError("ForkWorkload", err)
@@ -104,24 +103,4 @@ func (s *Atelet) DeleteBranch(ctx context.Context, req *ateletpb.DeleteBranchReq
 		return nil, branchCallError("DeleteWorkloadBranch", err)
 	}
 	return &ateletpb.DeleteBranchResponse{}, nil
-}
-
-// ExtendBranch starts anew the TTL of a branch that Fork made. It takes no
-// actor lock: it changes nothing a suspend or a fork depends on.
-func (s *Atelet) ExtendBranch(ctx context.Context, req *ateletpb.ExtendBranchRequest) (*ateletpb.ExtendBranchResponse, error) {
-	if errs := apivalidation.ValidateExtendBranchRequest(ctx, req); len(errs) > 0 {
-		return nil, resources.ToAPIError(errs)
-	}
-	client, err := s.dialWorker(ctx, req.GetWorkerPodUid())
-	if err != nil {
-		return nil, err
-	}
-	if _, err := client.ExtendWorkloadBranch(ctx, &ateworkerpb.ExtendWorkloadBranchRequest{
-		ActorUid:   req.GetActorUid(),
-		Branch:     req.GetBranch(),
-		TtlSeconds: req.GetTtlSeconds(),
-	}); err != nil {
-		return nil, branchCallError("ExtendWorkloadBranch", err)
-	}
-	return &ateletpb.ExtendBranchResponse{}, nil
 }

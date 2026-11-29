@@ -204,7 +204,7 @@ is given so that a later reader can tell whether it still holds.
 | --- | --- | --- |
 | What a branch is | Part of its actor: the actor's identity, atespace and egress policy, and no boundary between branches | It is what lets branches share one sandbox under "no meaningful security boundary inside an actor". A branch that needs its own policy or identity is made into an actor from a tag. |
 | Branches at suspend | Discarded, unless the caller first made the branch into its own actor. Until that is built, the worker refuses the suspend. | An idle actor must always be able to suspend. A plain checkpoint drops branches without an error, so the worker never runs one while branches exist. |
-| How long a branch lives | Until unused for its TTL (10 minutes by default, an hour at most, renewed by a request to it or by `ExtendActorBranch`), and an hour at most in all | A caller says how long it needs a branch and keeps it alive while it works; nothing lives without end, since a branch holds memory under its actor's limit. |
+| How long a branch lives | Until the caller discards it, or its actor is suspended or deleted. No TTL. | Substrate gives an actor no expiry either: the caller suspends or deletes it. A branch that is forgotten costs only its own actor, which has at most 8 and one memory limit for them all, and it is gone at the actor's next suspend. A TTL enforced by the worker, renewed by use, was built and removed for this reason. |
 | Forking a branch | Allowed (`source_branch`); the new branch outlives its source | The runtime forks any branch, and destroying one leaves those forked from it running. The actor itself is the exception: the runtime keeps its other branches in memory after its main branch is destroyed, but `runsc` then calls the container stopped and reaches none of them. So every branch ends with the actor. |
 | How many branches | 8 per actor at most | The threat model's fork-bomb entry (T-33). |
 | Memory | A fork is refused when the actor is above half its memory limit | tmpfs written past the limit gets the Sentry killed and every branch with it. Half leaves one full copy of the parent's writes. |
@@ -213,7 +213,7 @@ is given so that a later reader can tell whether it still holds.
 | Where the code goes | Ported to `main` behind the gate. The patch against `ed6d2a1` stays a prototype. | |
 | Upstream | Raised as agent-substrate/substrate#4209 while the port is written | The runtime question is the maintainers' to answer, and is better asked early. |
 
-The limits (the TTL and its hour, 8 branches, half the memory limit) are first guesses
+The limits (8 branches, half the memory limit) are first guesses
 and have not been tested against a workload.
 
 ## Open questions

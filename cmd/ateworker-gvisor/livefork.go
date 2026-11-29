@@ -50,14 +50,6 @@ const forwardListenTimeout = 5 * time.Second
 const (
 	// maxBranches is how many branches a sandbox may have besides main.
 	maxBranches = 8
-	// defaultBranchTTL is how long a branch lives without being used when
-	// its fork names no TTL, and maxBranchTTL the longest it may name.
-	defaultBranchTTL = 10 * time.Minute
-	maxBranchTTL     = time.Hour
-	// maxBranchLifetime is how long a branch lives however much it is used.
-	// A branch holds memory under its actor's limit, and an actor cannot be
-	// suspended with its branches, so none lives without end.
-	maxBranchLifetime = time.Hour
 	// forkMemoryFraction is the share of the actor's memory limit above
 	// which it is not forked. Branches share the limit, and what they write
 	// to the Sentry's own file systems gets the Sentry killed at it.
@@ -98,34 +90,10 @@ type liveForkSandbox struct {
 	mu         sync.Mutex
 	forwarders map[forwardKey]*forwarder
 	nextPort   int
-	// branches holds each branch besides main.
-	branches map[string]*liveBranch
-}
-
-// liveBranch is what the worker keeps of a branch: when to end it.
-type liveBranch struct {
-	// ttl is how long the branch lives without being used.
-	ttl time.Duration
-	// idle ends the branch ttl after its last use, and lifetime ends it
-	// maxBranchLifetime after its fork.
-	idle, lifetime *time.Timer
-}
-
-func (b *liveBranch) stop() {
-	b.idle.Stop()
-	b.lifetime.Stop()
-}
-
-// branchTTL returns the TTL that seconds asks for, fallback when it asks for
-// none.
-func branchTTL(seconds int64, fallback time.Duration) (time.Duration, error) {
-	if seconds == 0 {
-		return fallback, nil
-	}
-	if seconds < 0 || seconds > int64(maxBranchTTL/time.Second) {
-		return 0, apierror.InvalidArgument("a branch's TTL is from 1 to %d seconds, not %d", int64(maxBranchTTL/time.Second), seconds)
-	}
-	return time.Duration(seconds) * time.Second, nil
+	// branches holds each branch besides main. Nothing ends one but a
+	// discard and the end of the sandbox: when to is the caller's to decide,
+	// as it is for an actor.
+	branches map[string]struct{}
 }
 
 func newLiveForkSandbox(rcmd *runsc, session *actornet.SandboxSession, containers []*ateworkerpb.Container) (*liveForkSandbox, error) {
@@ -138,7 +106,7 @@ func newLiveForkSandbox(rcmd *runsc, session *actornet.SandboxSession, container
 		container:  containers[0].GetName(),
 		forwarders: map[forwardKey]*forwarder{},
 		nextPort:   firstForwardPort,
-		branches:   map[string]*liveBranch{},
+		branches:   map[string]struct{}{},
 	}, nil
 }
 
@@ -203,10 +171,7 @@ func (l *liveForkSandbox) stop() {
 		_ = fw.process.Kill()
 		delete(l.forwarders, key)
 	}
-	for name, b := range l.branches {
-		b.stop()
-		delete(l.branches, name)
-	}
+	clear(l.branches)
 }
 
 // dial connects to address in the sandbox through a forwarder. The host
@@ -224,11 +189,7 @@ func (l *liveForkSandbox) dial(ctx context.Context, network, address string) (ne
 	branch := mainBranch
 	if named, ok := ingress.BranchFromHost(host); ok {
 		l.mu.Lock()
-		b, exists := l.branches[named]
-		if exists {
-			// A connection to a branch is a use of it.
-			b.idle.Reset(b.ttl)
-		}
+		_, exists := l.branches[named]
 		l.mu.Unlock()
 		if !exists {
 			return nil, fmt.Errorf("the actor has no branch %q", named)
@@ -254,12 +215,11 @@ func (r *runsc) forkArgs(source, branch string) []string {
 }
 
 // fork makes branch from source, a branch of the sandbox or, when empty, its
-// main branch. The new branch lives ttl without being used. memoryCurrent
-// and memoryLimit are the actor's, in bytes; a limit of 0 is no limit.
-func (l *liveForkSandbox) fork(ctx context.Context, name, source string, ttl time.Duration, memoryCurrent, memoryLimit int64) error {
+// main branch. memoryCurrent and memoryLimit are the actor's, in bytes; a
+// limit of 0 is no limit.
+func (l *liveForkSandbox) fork(ctx context.Context, branch, source string, memoryCurrent, memoryLimit int64) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	branch := name
 	if branch == mainBranch {
 		return apierror.InvalidArgument("%q is the sandbox's own branch", mainBranch)
 	}
@@ -284,39 +244,7 @@ func (l *liveForkSandbox) fork(ctx context.Context, name, source string, ttl tim
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("while forking branch %q: %w: %s", branch, err, lastLine(out))
 	}
-	b := &liveBranch{ttl: ttl}
-	end := func(why string) func() {
-		return func() {
-			l.mu.Lock()
-			defer l.mu.Unlock()
-			// A branch discarded and forked again under the name is another.
-			if l.branches[branch] != b {
-				return
-			}
-			if err := l.destroyLocked(context.Background(), branch); err != nil {
-				slog.Warn("Failed to end a branch", slog.String("actorUID", l.rcmd.actorUID), slog.String("branch", branch), slog.String("reason", why), slog.Any("err", err))
-			}
-		}
-	}
-	b.idle = time.AfterFunc(ttl, end("unused for its TTL"))
-	b.lifetime = time.AfterFunc(maxBranchLifetime, end("at its longest lifetime"))
-	l.branches[branch] = b
-	return nil
-}
-
-// extend starts branch's TTL anew, as a use of it does. A ttl of 0 keeps the
-// one it has.
-func (l *liveForkSandbox) extend(name string, ttl time.Duration) error {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	b, ok := l.branches[name]
-	if !ok {
-		return apierror.NotFound("the actor has no branch %q", name)
-	}
-	if ttl > 0 {
-		b.ttl = ttl
-	}
-	b.idle.Reset(b.ttl)
+	l.branches[branch] = struct{}{}
 	return nil
 }
 
@@ -328,15 +256,13 @@ func (l *liveForkSandbox) destroy(ctx context.Context, branch string) error {
 }
 
 func (l *liveForkSandbox) destroyLocked(ctx context.Context, branch string) error {
-	b, ok := l.branches[branch]
-	if !ok {
+	if _, ok := l.branches[branch]; !ok {
 		return apierror.NotFound("the actor has no branch %q", branch)
 	}
 	cmd := l.rcmd.command(context.WithoutCancel(ctx), l.rcmd.branchArgs("destroy", branch))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("while destroying branch %q: %w: %s", branch, err, lastLine(out))
 	}
-	b.stop()
 	delete(l.branches, branch)
 	for key, fw := range l.forwarders {
 		if key.branch == branch {
@@ -448,33 +374,10 @@ func (s *AteWorkerService) ForkWorkload(ctx context.Context, req *ateworkerpb.Fo
 			return nil, fmt.Errorf("while reading the actor's memory: %w", err)
 		}
 	}
-	ttl, err := branchTTL(req.GetTtlSeconds(), defaultBranchTTL)
-	if err != nil {
-		return nil, err
-	}
-	if err := liveFork.fork(ctx, req.GetBranch(), req.GetSourceBranch(), ttl, memoryCurrent, memoryLimit); err != nil {
+	if err := liveFork.fork(ctx, req.GetBranch(), req.GetSourceBranch(), memoryCurrent, memoryLimit); err != nil {
 		return nil, err
 	}
 	return &ateworkerpb.ForkWorkloadResponse{}, nil
-}
-
-// ExtendWorkloadBranch starts anew the TTL of a branch that ForkWorkload made.
-func (s *AteWorkerService) ExtendWorkloadBranch(ctx context.Context, req *ateworkerpb.ExtendWorkloadBranchRequest) (*ateworkerpb.ExtendWorkloadBranchResponse, error) {
-	if err := ateworkervalidation.ValidateExtendWorkloadBranchRequest(ctx, req); err != nil {
-		return nil, err
-	}
-	liveFork, _, err := s.liveForkOf(req.GetActorUid())
-	if err != nil {
-		return nil, err
-	}
-	ttl, err := branchTTL(req.GetTtlSeconds(), 0)
-	if err != nil {
-		return nil, err
-	}
-	if err := liveFork.extend(req.GetBranch(), ttl); err != nil {
-		return nil, err
-	}
-	return &ateworkerpb.ExtendWorkloadBranchResponse{}, nil
 }
 
 // DeleteWorkloadBranch destroys a branch that ForkWorkload made.

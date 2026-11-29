@@ -196,12 +196,6 @@ func TestDefaultRPCPermissions(t *testing.T) {
 			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
 		},
 		{
-			name:       "ExtendActorBranch",
-			fullMethod: ateapi.Control_ExtendActorBranch_FullMethodName,
-			req:        &ateapi.ExtendActorBranchRequest{Actor: actorRef, Branch: "b0"},
-			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
-		},
-		{
 			name:       "DiscardActorBranch",
 			fullMethod: ateapi.Control_DiscardActorBranch_FullMethodName,
 			req:        &ateapi.DiscardActorBranchRequest{Actor: actorRef, Branch: "b0"},
