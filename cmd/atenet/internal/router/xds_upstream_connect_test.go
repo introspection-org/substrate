@@ -226,12 +226,15 @@ func TestActorTunnelFilterStateFilter(t *testing.T) {
 		worker = "%DYNAMIC_METADATA(envoy.filters.listener.original_dst:local)%"
 		actor  = "%REQ(ate-target-actor)%"
 		port   = "%DYNAMIC_METADATA(envoy.filters.listener.original_dst:port)%"
+		branch = "%REQ(Ate-Target-Branch)%"
 	)
 	want := map[string]struct{ factory, format string }{
-		tunnelKeyFilterStateKey:    {"envoy.hashable_string", worker + "|" + actor + "|" + port},
+		// The branch is in the key: a tunnel to one branch must not serve another.
+		tunnelKeyFilterStateKey:    {"envoy.hashable_string", worker + "|" + actor + "|" + port + "|" + branch},
 		tunnelWorkerFilterStateKey: {"envoy.string", worker},
 		tunnelActorFilterStateKey:  {"envoy.string", actor},
 		tunnelPortFilterStateKey:   {"envoy.string", port},
+		tunnelBranchFilterStateKey: {"envoy.string", branch},
 	}
 	values := config.GetOnRequestHeaders()
 	if len(values) != len(want) {
@@ -324,8 +327,8 @@ func TestXdsServer_ActorTunnelRoutes(t *testing.T) {
 	}
 
 	for _, r := range routes {
-		if got := r.GetRequestHeadersToRemove(); len(got) != 1 || got[0] != atenet.TargetActorHeader {
-			t.Errorf("route to %s removes %v, want [%s]: nothing else strips it before the actor", r.GetRoute().GetCluster(), got, atenet.TargetActorHeader)
+		if got, want := r.GetRequestHeadersToRemove(), []string{atenet.TargetActorHeader, atunnelingress.TargetBranchHeader}; !slices.Equal(got, want) {
+			t.Errorf("route to %s removes %v, want %v: nothing else strips them before the actor", r.GetRoute().GetCluster(), got, want)
 		}
 		if got := r.GetRequestHeadersToAdd(); len(got) != 0 {
 			t.Errorf("route to %s adds headers %v, want none: the CONNECT authority carries the port", r.GetRoute().GetCluster(), got)
@@ -372,9 +375,17 @@ func TestBuildActorConnectListener(t *testing.T) {
 		t.Errorf("CONNECT authority = %q, want %q", got, want)
 	}
 	headers := tunnel.GetHeadersToAdd()
-	if len(headers) != 1 || headers[0].GetHeader().GetKey() != atenet.TargetActorHeader ||
-		headers[0].GetHeader().GetValue() != "%FILTER_STATE(dev.ate.tunnel.actor:PLAIN)%" {
-		t.Errorf("CONNECT headers = %v, want only %s from dev.ate.tunnel.actor", headers, atenet.TargetActorHeader)
+	wantHeaders := [][2]string{
+		{atenet.TargetActorHeader, "%FILTER_STATE(dev.ate.tunnel.actor:PLAIN)%"},
+		{atunnelingress.TargetBranchHeader, "%FILTER_STATE(dev.ate.tunnel.branch:PLAIN)%"},
+	}
+	if len(headers) != len(wantHeaders) {
+		t.Fatalf("CONNECT headers = %v, want %v", headers, wantHeaders)
+	}
+	for i, want := range wantHeaders {
+		if got := headers[i].GetHeader(); got.GetKey() != want[0] || got.GetValue() != want[1] {
+			t.Errorf("CONNECT header %d = %s: %s, want %s: %s", i, got.GetKey(), got.GetValue(), want[0], want[1])
+		}
 	}
 	if idle := proxy.GetIdleTimeout(); idle == nil || idle.AsDuration() != 0 {
 		t.Errorf("tcp_proxy idle timeout = %v, want 0 (off) so the HTTP side's timeouts fire first", idle)

@@ -228,13 +228,16 @@ const routeIdleTimeoutMargin = 30 * time.Second
 
 // Filter state that carries the routing decision into actor_connect.
 // tunnelKeyFilterStateKey is the only hashable value and Envoy pools tunnels by
-// it, so a tunnel only carries one actor and port. A second hashable value
-// would split the pool, since Envoy hashes them in map order.
+// it, so a tunnel only carries one actor, port and branch. A second hashable
+// value would split the pool, since Envoy hashes them in map order.
 const (
 	tunnelKeyFilterStateKey    = "dev.ate.tunnel.key"
 	tunnelWorkerFilterStateKey = "dev.ate.tunnel.worker"
 	tunnelActorFilterStateKey  = "dev.ate.tunnel.actor"
 	tunnelPortFilterStateKey   = "dev.ate.tunnel.port"
+	// tunnelBranchFilterStateKey is the request's Ate-Target-Branch, "-" when
+	// it has none, which atunnel does not take for a branch.
+	tunnelBranchFilterStateKey = "dev.ate.tunnel.branch"
 )
 
 // connectPoolFilterStateKey is the only hashable value on the CONNECT chain.
@@ -1198,8 +1201,8 @@ func (x *XdsServer) buildActorTunnelRoutes() []*routev3.Route {
 			Action: &routev3.Route_Route{
 				Route: x.workloadRouteAction(cluster),
 			},
-			// Nothing past this point strips it before the actor.
-			RequestHeadersToRemove: []string{atenet.TargetActorHeader},
+			// Nothing past this point strips them before the actor.
+			RequestHeadersToRemove: []string{atenet.TargetActorHeader, atunnelingress.TargetBranchHeader},
 		}
 	}
 	grpcHeaders := []*routev3.HeaderMatcher{
@@ -1321,12 +1324,14 @@ func actorTunnelFilterStateFilter() *hcmv3.HttpFilter {
 	worker := "%DYNAMIC_METADATA(" + ingress.OriginalDstMetadataKey + ":" + ingress.OriginalDstAddressKey + ")%"
 	actor := "%REQ(" + atenet.TargetActorHeader + ")%"
 	port := "%DYNAMIC_METADATA(" + ingress.OriginalDstMetadataKey + ":" + ingress.OriginalDstPortKey + ")%"
+	branch := "%REQ(" + atunnelingress.TargetBranchHeader + ")%"
 	once := setfilterstatecommonv3.FilterStateValue_ONCE
 	return setFilterStateHTTPFilter(
-		filterStateValue(tunnelKeyFilterStateKey, "envoy.hashable_string", worker+"|"+actor+"|"+port, once),
+		filterStateValue(tunnelKeyFilterStateKey, "envoy.hashable_string", worker+"|"+actor+"|"+port+"|"+branch, once),
 		filterStateValue(tunnelWorkerFilterStateKey, "envoy.string", worker, once),
 		filterStateValue(tunnelActorFilterStateKey, "envoy.string", actor, once),
 		filterStateValue(tunnelPortFilterStateKey, "envoy.string", port, once),
+		filterStateValue(tunnelBranchFilterStateKey, "envoy.string", branch, once),
 	)
 }
 
@@ -1383,6 +1388,13 @@ func buildActorConnectListener(ingressCache bool) *listenerv3.Listener {
 											Header: &corev3.HeaderValue{
 												Key:   atenet.TargetActorHeader,
 												Value: "%FILTER_STATE(" + tunnelActorFilterStateKey + ":PLAIN)%",
+											},
+											AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
+										},
+										{
+											Header: &corev3.HeaderValue{
+												Key:   atunnelingress.TargetBranchHeader,
+												Value: "%FILTER_STATE(" + tunnelBranchFilterStateKey + ":PLAIN)%",
 											},
 											AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
 										},
