@@ -153,6 +153,17 @@ Each branch read the parent's state, wrote its own, and left the parent's as
 it was. The parent was never suspended. Four branches fit on the parent's
 worker, where the tag path ran out of workers at the fourth.
 
+The patch also checks two things that otherwise fail without an error. After
+every boot and restore it compares the Sentry's network namespace with the
+actor's and fails the launch if they differ. It refuses to checkpoint an actor
+that has branches.
+
+With the parent and two branches each dialing an unroutable address on its own
+port, the worker's egress tunnel logged all three connections as it tried to
+hand them to the egress gateway. A branch's outbound traffic takes the actor's
+egress path. That install had no egress gateway, so the allow list was not
+exercised, and DNS was not tried.
+
 The patch showed three things the probes had not:
 
 - A subcontainer takes its configuration from `runsc start`, so the flags go
