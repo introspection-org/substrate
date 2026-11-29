@@ -210,7 +210,7 @@ is given so that a later reader can tell whether it still holds.
 | The runtime as a boundary | Opt-in behind a preview gate, on a worker pool of its own, never for an actor whose template did not ask for it | TimeTravelContainer has not had a security review for hostile tenants. This needs the maintainers' agreement before it goes further. |
 | The sandbox's root container | None, as today. The runtime has to accept `port-forward` on a sandbox with no root container (NVlabs/TimeTravelContainer#6), which a build with that change does. | With that build the `-no-root-container` layout passed create, checkpoint, restore, forwarding and fork. A root container that only sleeps works on a build without it, and the `ed6d2a1` prototype used one. |
 | Where the code goes | Ported to `main` behind the gate. The patch against `ed6d2a1` stays a prototype. | |
-| Upstream | An issue with the measurements is opened while the port is written | The runtime question is the maintainers' to answer, and is better asked early. |
+| Upstream | Raised as agent-substrate/substrate#4209 while the port is written | The runtime question is the maintainers' to answer, and is better asked early. |
 
 The limits (10 minutes, 8 branches, half the memory limit) are first guesses
 and have not been tested against a workload.
