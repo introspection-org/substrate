@@ -195,6 +195,26 @@ So a forkable actor needs:
 
 All of it sits behind a preview gate and is off unless a template asks for it.
 
+## Decisions so far
+
+Taken on 2026-11-29 to let the work proceed. Each can be revisited; the reason
+is given so that a later reader can tell whether it still holds.
+
+| Question | Decision | Why |
+| --- | --- | --- |
+| What a branch is | Part of its actor: the actor's identity, atespace and egress policy, and no boundary between branches | It is what lets branches share one sandbox under "no meaningful security boundary inside an actor". A branch that needs its own policy or identity is made into an actor from a tag. |
+| Branches at suspend | Discarded, unless the caller first made the branch into its own actor. Until that is built, the worker refuses the suspend. | An idle actor must always be able to suspend. A plain checkpoint drops branches without an error, so the worker never runs one while branches exist. |
+| How long a branch lives | 10 minutes at most | A branch blocks its actor's suspend for as long as it exists. |
+| How many branches | 8 per actor at most | The threat model's fork-bomb entry (T-33). |
+| Memory | A fork is refused when the actor is above half its memory limit | tmpfs written past the limit gets the Sentry killed and every branch with it. Half leaves one full copy of the parent's writes. |
+| The runtime as a boundary | Opt-in behind a preview gate, on a worker pool of its own, never for an actor whose template did not ask for it | TimeTravelContainer has not had a security review for hostile tenants. This needs the maintainers' agreement before it goes further. |
+| The sandbox's root container | A root container that only sleeps, until TimeTravelContainer accepts a sandbox with none (NVlabs/TimeTravelContainer#6) | `port-forward` refuses a sandbox with no root container. |
+| Where the code goes | Ported to `main` behind the gate. The patch against `ed6d2a1` stays a prototype. | |
+| Upstream | An issue with the measurements is opened while the port is written | The runtime question is the maintainers' to answer, and is better asked early. |
+
+The limits (10 minutes, 8 branches, half the memory limit) are first guesses
+and have not been tested against a workload.
+
 ## Open questions
 
 - **Suspend.** `runsc checkpoint` on a sandbox with branches saves `main` and
@@ -219,9 +239,6 @@ All of it sits behind a preview gate and is off unless a template asks for it.
   Sentry, so deleting the sandbox removes all of them. Nothing in the runtime
   removes a branch that is idle or forgotten. Substrate has to: a lifetime
   per branch, and `DeleteActor` deleting the sandbox.
-- **How many.** The [threat model](../security/threat-model.md) lists a
-  fork-bomb equivalent (T-33) and limits the child actors of an actor. Branches
-  need a limit per actor too.
 - **Falling back.** When a fork is refused for lack of memory, or the runtime
   cannot fork, the caller can use `CreateTag` and `source_tag`. One call that
   picks for the caller would return branches in one case and actors in the
