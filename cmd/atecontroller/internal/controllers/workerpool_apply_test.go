@@ -16,6 +16,7 @@ package controllers
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,6 +39,25 @@ import (
 	"go.ate.dev/substrate/internal/preview"
 	"go.ate.dev/substrate/internal/workercapacity"
 )
+
+// TestWorkerSecurityContextLiveFork checks that only the LiveFork gate gives a
+// gVisor worker the capability a forkable sandbox's gofer needs.
+func TestWorkerSecurityContextLiveFork(t *testing.T) {
+	has := func(class atev1.SandboxClass) bool {
+		return slices.Contains(workerSecurityContext(class).Capabilities.Add, corev1.Capability("SYS_CHROOT"))
+	}
+	preview.InitForTest(t)
+	if has(atev1.SandboxClassGvisor) {
+		t.Errorf("a gVisor worker has SYS_CHROOT with the LiveFork gate off")
+	}
+	preview.InitForTest(t, string(preview.GateLiveFork))
+	if !has(atev1.SandboxClassGvisor) {
+		t.Errorf("a gVisor worker lacks SYS_CHROOT with the LiveFork gate on")
+	}
+	if has(atev1.SandboxClassMicroVM) {
+		t.Errorf("a microVM worker has SYS_CHROOT with the LiveFork gate on")
+	}
+}
 
 func TestBuildDeploymentApplyConfig(t *testing.T) {
 	requiredNodeAffinity := &corev1.NodeAffinity{
