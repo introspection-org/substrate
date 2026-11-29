@@ -59,9 +59,11 @@ service Control {
 
   // Fork a running actor: make a branch, a copy of the actor's running state
   // inside its own sandbox. A branch has the actor's identity and egress
-  // policy, is reached with the Ate-Target-Branch request header, lives at
-  // most 10 minutes, and is ended when the actor is suspended. Only an actor
-  // on a SandboxConfig version with liveFork can be forked.
+  // policy, and is reached with the Ate-Target-Branch request header. It is
+  // ended when it has not been used for its ttl_seconds, an hour after it was
+  // made, or when the actor is suspended, whichever comes first. A branch can
+  // be forked in turn, and outlives the branch it was forked from. Only an
+  // actor on a SandboxConfig version with liveFork can be forked.
   //
   // +ate:preview=LiveFork
   rpc ForkActor(ForkActorRequest) returns (ForkActorResponse) {
@@ -72,6 +74,15 @@ service Control {
   //
   // +ate:preview=LiveFork
   rpc DiscardActorBranch(DiscardActorBranchRequest) returns (DiscardActorBranchResponse) {
+    option (method).resource = "Actor";
+  }
+
+  // Extend a branch that ForkActor made, as a request to it does: it is now
+  // ended when it has not been used for ttl_seconds from this call. It still
+  // ends an hour after it was made.
+  //
+  // +ate:preview=LiveFork
+  rpc ExtendActorBranch(ExtendActorBranchRequest) returns (ExtendActorBranchResponse) {
     option (method).resource = "Actor";
   }
 
@@ -1911,6 +1922,20 @@ message ForkActorRequest {
   // +k8s:required
   // +k8s:format=k8s-short-name
   string branch = 2;
+
+  // ttl_seconds is how long the branch lives without being used, at most
+  // 3600. A request to the branch and ExtendActorBranch both start it anew.
+  // 0 is 600.
+  // +k8s:optional
+  // +k8s:minimum=0
+  // +k8s:maximum=3600
+  int64 ttl_seconds = 3;
+
+  // source_branch is the branch to fork, one that ForkActor made. Empty
+  // forks the Actor itself.
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string source_branch = 4;
 }
 
 // ForkActorResponse is empty: the branch exists when the call returns.
@@ -1931,6 +1956,29 @@ message DiscardActorBranchRequest {
 
 // DiscardActorBranchResponse is empty.
 message DiscardActorBranchResponse {}
+
+// ExtendActorBranchRequest names a branch of an Actor and its new life.
+message ExtendActorBranchRequest {
+  // actor that has the branch.
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // branch to extend.
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+
+  // ttl_seconds is how long the branch now lives without being used, at
+  // most 3600. 0 keeps the one it has.
+  // +k8s:optional
+  // +k8s:minimum=0
+  // +k8s:maximum=3600
+  int64 ttl_seconds = 3;
+}
+
+// ExtendActorBranchResponse is empty.
+message ExtendActorBranchResponse {}
 
 // RevertActorResponse holds the reverted Actor.
 message RevertActorResponse {

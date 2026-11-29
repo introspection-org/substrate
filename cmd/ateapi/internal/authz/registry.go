@@ -258,6 +258,9 @@ var defaultRPCPermissions = map[string]rpcRule{
 	ateapi.Control_DiscardActorBranch_FullMethodName: rule(checksOf(func(r *ateapi.DiscardActorBranchRequest) ([]check, field.ErrorList) {
 		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
 	})),
+	ateapi.Control_ExtendActorBranch_FullMethodName: rule(checksOf(func(r *ateapi.ExtendActorBranchRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
+	})),
 
 	// Actor egress policies.
 	ateapi.Control_GetActorEgressPolicy_FullMethodName: rule(checksOf(func(r *ateapi.GetActorEgressPolicyRequest) ([]check, field.ErrorList) {

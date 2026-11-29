@@ -41,6 +41,7 @@ const (
 	Control_RevertActor_FullMethodName                = "/substrate.ateapi.v1.Control/RevertActor"
 	Control_ForkActor_FullMethodName                  = "/substrate.ateapi.v1.Control/ForkActor"
 	Control_DiscardActorBranch_FullMethodName         = "/substrate.ateapi.v1.Control/DiscardActorBranch"
+	Control_ExtendActorBranch_FullMethodName          = "/substrate.ateapi.v1.Control/ExtendActorBranch"
 	Control_DeleteActor_FullMethodName                = "/substrate.ateapi.v1.Control/DeleteActor"
 	Control_GetActorEgressPolicy_FullMethodName       = "/substrate.ateapi.v1.Control/GetActorEgressPolicy"
 	Control_CreateActorEgressPolicy_FullMethodName    = "/substrate.ateapi.v1.Control/CreateActorEgressPolicy"
@@ -103,9 +104,11 @@ type ControlClient interface {
 	RevertActor(ctx context.Context, in *RevertActorRequest, opts ...grpc.CallOption) (*RevertActorResponse, error)
 	// Fork a running actor: make a branch, a copy of the actor's running state
 	// inside its own sandbox. A branch has the actor's identity and egress
-	// policy, is reached with the Ate-Target-Branch request header, lives at
-	// most 10 minutes, and is ended when the actor is suspended. Only an actor
-	// on a SandboxConfig version with liveFork can be forked.
+	// policy, and is reached with the Ate-Target-Branch request header. It is
+	// ended when it has not been used for its ttl_seconds, an hour after it was
+	// made, or when the actor is suspended, whichever comes first. A branch can
+	// be forked in turn, and outlives the branch it was forked from. Only an
+	// actor on a SandboxConfig version with liveFork can be forked.
 	//
 	// +ate:preview=LiveFork
 	ForkActor(ctx context.Context, in *ForkActorRequest, opts ...grpc.CallOption) (*ForkActorResponse, error)
@@ -113,6 +116,12 @@ type ControlClient interface {
 	//
 	// +ate:preview=LiveFork
 	DiscardActorBranch(ctx context.Context, in *DiscardActorBranchRequest, opts ...grpc.CallOption) (*DiscardActorBranchResponse, error)
+	// Extend a branch that ForkActor made, as a request to it does: it is now
+	// ended when it has not been used for ttl_seconds from this call. It still
+	// ends an hour after it was made.
+	//
+	// +ate:preview=LiveFork
+	ExtendActorBranch(ctx context.Context, in *ExtendActorBranchRequest, opts ...grpc.CallOption) (*ExtendActorBranchResponse, error)
 	// Delete an actor. A running actor's workload is terminated, its volumes
 	// detached, and its worker released before the record is removed.
 	DeleteActor(ctx context.Context, in *DeleteActorRequest, opts ...grpc.CallOption) (*Actor, error)
@@ -293,6 +302,16 @@ func (c *controlClient) DiscardActorBranch(ctx context.Context, in *DiscardActor
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DiscardActorBranchResponse)
 	err := c.cc.Invoke(ctx, Control_DiscardActorBranch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controlClient) ExtendActorBranch(ctx context.Context, in *ExtendActorBranchRequest, opts ...grpc.CallOption) (*ExtendActorBranchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ExtendActorBranchResponse)
+	err := c.cc.Invoke(ctx, Control_ExtendActorBranch_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -683,9 +702,11 @@ type ControlServer interface {
 	RevertActor(context.Context, *RevertActorRequest) (*RevertActorResponse, error)
 	// Fork a running actor: make a branch, a copy of the actor's running state
 	// inside its own sandbox. A branch has the actor's identity and egress
-	// policy, is reached with the Ate-Target-Branch request header, lives at
-	// most 10 minutes, and is ended when the actor is suspended. Only an actor
-	// on a SandboxConfig version with liveFork can be forked.
+	// policy, and is reached with the Ate-Target-Branch request header. It is
+	// ended when it has not been used for its ttl_seconds, an hour after it was
+	// made, or when the actor is suspended, whichever comes first. A branch can
+	// be forked in turn, and outlives the branch it was forked from. Only an
+	// actor on a SandboxConfig version with liveFork can be forked.
 	//
 	// +ate:preview=LiveFork
 	ForkActor(context.Context, *ForkActorRequest) (*ForkActorResponse, error)
@@ -693,6 +714,12 @@ type ControlServer interface {
 	//
 	// +ate:preview=LiveFork
 	DiscardActorBranch(context.Context, *DiscardActorBranchRequest) (*DiscardActorBranchResponse, error)
+	// Extend a branch that ForkActor made, as a request to it does: it is now
+	// ended when it has not been used for ttl_seconds from this call. It still
+	// ends an hour after it was made.
+	//
+	// +ate:preview=LiveFork
+	ExtendActorBranch(context.Context, *ExtendActorBranchRequest) (*ExtendActorBranchResponse, error)
 	// Delete an actor. A running actor's workload is terminated, its volumes
 	// detached, and its worker released before the record is removed.
 	DeleteActor(context.Context, *DeleteActorRequest) (*Actor, error)
@@ -822,6 +849,9 @@ func (UnimplementedControlServer) ForkActor(context.Context, *ForkActorRequest) 
 }
 func (UnimplementedControlServer) DiscardActorBranch(context.Context, *DiscardActorBranchRequest) (*DiscardActorBranchResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method DiscardActorBranch not implemented")
+}
+func (UnimplementedControlServer) ExtendActorBranch(context.Context, *ExtendActorBranchRequest) (*ExtendActorBranchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ExtendActorBranch not implemented")
 }
 func (UnimplementedControlServer) DeleteActor(context.Context, *DeleteActorRequest) (*Actor, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteActor not implemented")
@@ -1092,6 +1122,24 @@ func _Control_DiscardActorBranch_Handler(srv interface{}, ctx context.Context, d
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ControlServer).DiscardActorBranch(ctx, req.(*DiscardActorBranchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Control_ExtendActorBranch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ExtendActorBranchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlServer).ExtendActorBranch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Control_ExtendActorBranch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlServer).ExtendActorBranch(ctx, req.(*ExtendActorBranchRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1782,6 +1830,10 @@ var Control_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DiscardActorBranch",
 			Handler:    _Control_DiscardActorBranch_Handler,
+		},
+		{
+			MethodName: "ExtendActorBranch",
+			Handler:    _Control_ExtendActorBranch_Handler,
 		},
 		{
 			MethodName: "DeleteActor",

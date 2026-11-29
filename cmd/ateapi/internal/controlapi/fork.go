@@ -71,10 +71,32 @@ func (s *RPCService) ForkActor(ctx context.Context, req *ateapi.ForkActorRequest
 		WorkerPodUid: actor.GetStatus().GetWorkerAssignment().GetWorkerPodUid(),
 		ActorUid:     actor.GetMetadata().GetUid(),
 		Branch:       req.GetBranch(),
+		TtlSeconds:   req.GetTtlSeconds(),
+		SourceBranch: req.GetSourceBranch(),
 	}); err != nil {
 		return nil, branchStatusError(err)
 	}
 	return &ateapi.ForkActorResponse{}, nil
+}
+
+// ExtendActorBranch starts anew the TTL of a branch that ForkActor made.
+func (s *RPCService) ExtendActorBranch(ctx context.Context, req *ateapi.ExtendActorBranchRequest) (*ateapi.ExtendActorBranchResponse, error) {
+	if errs := apivalidation.ValidateExtendActorBranchRequest(ctx, req); len(errs) > 0 {
+		return nil, resources.ToAPIError(errs)
+	}
+	client, actor, err := s.runningActorAtelet(ctx, req.GetActor())
+	if err != nil {
+		return nil, err
+	}
+	if _, err := client.ExtendBranch(ctx, &ateletpb.ExtendBranchRequest{
+		WorkerPodUid: actor.GetStatus().GetWorkerAssignment().GetWorkerPodUid(),
+		ActorUid:     actor.GetMetadata().GetUid(),
+		Branch:       req.GetBranch(),
+		TtlSeconds:   req.GetTtlSeconds(),
+	}); err != nil {
+		return nil, branchStatusError(err)
+	}
+	return &ateapi.ExtendActorBranchResponse{}, nil
 }
 
 // DiscardActorBranch ends a branch that ForkActor made.

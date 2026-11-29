@@ -97,7 +97,7 @@ func TestForkRefusals(t *testing.T) {
 			t.Fatalf("newLiveForkSandbox() = %v", err)
 		}
 		for i := range branches {
-			l.branches[fmt.Sprintf("b%d", i)] = time.NewTimer(time.Hour)
+			l.branches[fmt.Sprintf("b%d", i)] = &liveBranch{ttl: time.Hour, idle: time.NewTimer(time.Hour), lifetime: time.NewTimer(time.Hour)}
 		}
 		t.Cleanup(l.stop)
 		return l
@@ -106,10 +106,14 @@ func TestForkRefusals(t *testing.T) {
 		name     string
 		branches int
 		branch   string
+		source   string
 		current  int64
 		limit    int64
 		want     codes.Code
 	}{
+		{name: "a source that does not exist", branch: "new", source: "missing", want: codes.NotFound},
+		// Passes the checks and fails only at the missing runsc.
+		{name: "a source that exists", branches: 1, branch: "new", source: "b0", want: codes.Internal},
 		{name: "the main branch", branch: mainBranch, want: codes.InvalidArgument},
 		{name: "a branch that exists", branches: 1, branch: "b0", want: codes.AlreadyExists},
 		{name: "one branch too many", branches: maxBranches, branch: "new", want: codes.ResourceExhausted},
@@ -122,7 +126,7 @@ func TestForkRefusals(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			l := newSandbox(tt.branches)
-			err := l.fork(context.Background(), tt.branch, tt.current, tt.limit)
+			err := l.fork(context.Background(), tt.branch, tt.source, time.Minute, tt.current, tt.limit)
 			if got := apierror.Code(err); got != tt.want {
 				t.Errorf("fork() = %v (%v), want code %v", err, got, tt.want)
 			}
@@ -150,6 +154,56 @@ func TestBranchArgs(t *testing.T) {
 	want = append(want, "-root", "/node/actors/test-actor-123/runsc-state", "timetravel", ocispec.SandboxID, "fork", "b0")
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("branchArgs() = %v, want %v", got, want)
+	}
+}
+
+func TestForkArgs(t *testing.T) {
+	r := &runsc{path: "/usr/bin/runsc", actorUID: "test-actor-123", actorDirs: testActorDirs, flags: mustFlagStore(t), liveFork: true}
+	got := r.forkArgs("b0", "b1")
+	want := append([]string{"-global1", "-global2"}, liveForkFlags...)
+	want = append(want, "-root", "/node/actors/test-actor-123/runsc-state", "timetravel", "-source", "b0", ocispec.SandboxID, "fork", "b1")
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("forkArgs() = %v, want %v", got, want)
+	}
+}
+
+func TestBranchTTL(t *testing.T) {
+	tests := []struct {
+		seconds int64
+		want    time.Duration
+		code    codes.Code
+	}{
+		{seconds: 0, want: defaultBranchTTL},
+		{seconds: 1, want: time.Second},
+		{seconds: 3600, want: time.Hour},
+		{seconds: 3601, code: codes.InvalidArgument},
+		{seconds: -1, code: codes.InvalidArgument},
+	}
+	for _, tt := range tests {
+		got, err := branchTTL(tt.seconds, defaultBranchTTL)
+		if apierror.Code(err) != tt.code || got != tt.want {
+			t.Errorf("branchTTL(%d) = %v, %v; want %v and code %v", tt.seconds, got, err, tt.want, tt.code)
+		}
+	}
+}
+
+// A use of a branch, or an extend, starts its TTL anew; an extend can change it.
+func TestExtendBranch(t *testing.T) {
+	l, err := newLiveForkSandbox(&runsc{}, nil, []*ateworkerpb.Container{{Name: "app"}})
+	if err != nil {
+		t.Fatalf("newLiveForkSandbox() = %v", err)
+	}
+	t.Cleanup(l.stop)
+	b := &liveBranch{ttl: time.Hour, idle: time.NewTimer(time.Hour), lifetime: time.NewTimer(time.Hour)}
+	l.branches["b0"] = b
+	if err := l.extend("b0", 0); err != nil || b.ttl != time.Hour {
+		t.Errorf("extend(0) = %v with TTL %v, want the TTL kept", err, b.ttl)
+	}
+	if err := l.extend("b0", time.Minute); err != nil || b.ttl != time.Minute {
+		t.Errorf("extend(1m) = %v with TTL %v, want one minute", err, b.ttl)
+	}
+	if got := apierror.Code(l.extend("missing", time.Minute)); got != codes.NotFound {
+		t.Errorf("extend() of an unknown branch = %v, want NotFound", got)
 	}
 }
 

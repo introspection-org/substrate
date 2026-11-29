@@ -520,6 +520,9 @@ service Atelet {
 
   // DeleteBranch destroys a branch that Fork made.
   rpc DeleteBranch(DeleteBranchRequest) returns (DeleteBranchResponse) {}
+
+  // ExtendBranch sets anew how long a branch that Fork made lives.
+  rpc ExtendBranch(ExtendBranchRequest) returns (ExtendBranchResponse) {}
 }
 
 message ForkRequest {
@@ -538,6 +541,18 @@ message ForkRequest {
   // +k8s:required
   // +k8s:format=k8s-short-name
   string branch = 3;
+
+  // How long the branch lives without being used. 0 is the worker's default.
+  //
+  // +k8s:optional
+  // +k8s:minimum=0
+  int64 ttl_seconds = 4;
+
+  // The branch to fork. Empty is the sandbox's main branch.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string source_branch = 5;
 }
 
 message ForkResponse {}
@@ -557,6 +572,28 @@ message DeleteBranchRequest {
 }
 
 message DeleteBranchResponse {}
+
+message ExtendBranchRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 3;
+
+  // How long the branch now lives without being used. 0 keeps the one it has.
+  //
+  // +k8s:optional
+  // +k8s:minimum=0
+  int64 ttl_seconds = 4;
+}
+
+message ExtendBranchResponse {}
 
 message TerminateRequest {
   // The UID of the worker pod whose the worker hosts the actor. If unset, atelet

@@ -13,8 +13,8 @@
 // limitations under the License.
 
 // Package livefork covers forking a running actor: a branch starts with the
-// actor's state, the two diverge, and a branch ends when it is deleted or its
-// actor is suspended. It needs a gVisor runtime that can fork, which no
+// actor's state, the two diverge, a branch can be forked in turn, and a branch
+// ends when it is discarded, unused for its TTL, or its actor is suspended. It needs a gVisor runtime that can fork, which no
 // install ships, so it skips unless the lane staged one (see
 // hack/stage-livefork-runtime-kind.sh) and named it in E2E_LIVEFORK_GVISOR_URL
 // and E2E_LIVEFORK_GVISOR_SHA256. E2E_REQUIRE_LIVEFORK=true turns that skip
@@ -180,7 +180,51 @@ func TestForkActor(t *testing.T) {
 		t.Errorf("after deleting branch one the actor read %q, want %q", got, "parent-later")
 	}
 
-	// 5. Suspending the actor ends its branches; the actor's state survives.
+	// 5. A branch can be forked in turn, and outlives the branch it came from.
+	fork(t, ctx, clients, actor, "base")
+	write(t, ctx, rc, ref, "base", "base")
+	if _, err := clients.SubstrateAPI.ForkActor(ctx, &ateapi.ForkActorRequest{Actor: actor, Branch: "leaf", SourceBranch: "base"}); err != nil {
+		t.Fatalf("ForkActor leaf from base: %v", err)
+	}
+	if got := read(t, ctx, rc, ref, "leaf"); got != "base" {
+		t.Errorf("branch leaf read %q, want the state of the branch it was forked from, %q", got, "base")
+	}
+	if _, err := clients.SubstrateAPI.DiscardActorBranch(ctx, &ateapi.DiscardActorBranchRequest{Actor: actor, Branch: "base"}); err != nil {
+		t.Fatalf("DiscardActorBranch base: %v", err)
+	}
+	if got := read(t, ctx, rc, ref, "leaf"); got != "base" {
+		t.Errorf("after discarding base, branch leaf read %q, want %q", got, "base")
+	}
+	if _, err := clients.SubstrateAPI.ForkActor(ctx, &ateapi.ForkActorRequest{Actor: actor, Branch: "orphan", SourceBranch: "base"}); status.Code(err) != codes.NotFound {
+		t.Errorf("forking the discarded branch base: got %v, want NotFound", err)
+	}
+
+	// 6. A branch ends when it has not been used for its TTL, unless it is
+	// extended. Neither is touched while the short TTL runs out: a request to
+	// a branch is a use of it.
+	for _, name := range []string{"brief", "kept"} {
+		if _, err := clients.SubstrateAPI.ForkActor(ctx, &ateapi.ForkActorRequest{Actor: actor, Branch: name, TtlSeconds: 2}); err != nil {
+			t.Fatalf("ForkActor %s: %v", name, err)
+		}
+	}
+	if _, err := clients.SubstrateAPI.ExtendActorBranch(ctx, &ateapi.ExtendActorBranchRequest{Actor: actor, Branch: "kept", TtlSeconds: 600}); err != nil {
+		t.Fatalf("ExtendActorBranch kept: %v", err)
+	}
+	time.Sleep(8 * time.Second)
+	if ok, what := answers(t, ctx, rc, ref, "brief"); ok {
+		t.Errorf("branch brief still answers 8s after a 2s TTL: %s", what)
+	}
+	if ok, what := answers(t, ctx, rc, ref, "kept"); !ok {
+		t.Errorf("extended branch kept does not answer: %s", what)
+	}
+	if _, err := clients.SubstrateAPI.ExtendActorBranch(ctx, &ateapi.ExtendActorBranchRequest{Actor: actor, Branch: "brief"}); status.Code(err) != codes.NotFound {
+		t.Errorf("extending the ended branch brief: got %v, want NotFound", err)
+	}
+	if _, err := clients.SubstrateAPI.ForkActor(ctx, &ateapi.ForkActorRequest{Actor: actor, Branch: "long", TtlSeconds: 3601}); status.Code(err) != codes.InvalidArgument {
+		t.Errorf("forking with a TTL above an hour: got %v, want InvalidArgument", err)
+	}
+
+	// 7. Suspending the actor ends its branches; the actor's state survives.
 	fork(t, ctx, clients, actor, "two")
 	if got := read(t, ctx, rc, ref, "two"); got != "parent-later" {
 		t.Errorf("branch two read %q, want %q", got, "parent-later")

@@ -70,9 +70,11 @@ A `SandboxConfig` version with `liveFork: true` names a gVisor runtime that can 
 - The containers' rootfs writes are in the sandbox's memory. A `MEMORY` snapshot holds them in the checkpoint itself, with no `rootfs/` bundle, and a `ROOTFS` snapshot is refused.
 - Each container's output goes to a console inside the Sentry. The worker does not collect it yet, so the actor's containers log nothing.
 
-`ForkActor` makes a branch of a RUNNING actor on such a version: a copy of its running state inside the same sandbox, with the actor's identity and egress policy. A request reaches a branch with the `Ate-Target-Branch` header beside the actor's own routing. The branch sees that header; a request that names a branch the actor does not have fails with a 503 and never reaches the actor itself. `DiscardActorBranch` ends one.
+`ForkActor` makes a branch of a RUNNING actor on such a version: a copy of its running state inside the same sandbox, with the actor's identity and egress policy. A request reaches a branch with the `Ate-Target-Branch` header beside the actor's own routing. The branch sees that header; a request that names a branch the actor does not have fails with a 503 and never reaches the actor itself. `DiscardActorBranch` ends one, and `ExtendActorBranch` keeps one alive.
 
-- An actor has at most 8 branches, and a branch is ended after 10 minutes.
+- An actor has at most 8 branches.
+- A branch is ended when it has not been used for its TTL: `ttl_seconds` on `ForkActor`, 10 minutes by default and an hour at most. A request to the branch and `ExtendActorBranch` both start the TTL anew. Work inside a branch that receives no request does not, so a caller that waits on such work extends the branch. However much it is used, a branch is ended an hour after it was made.
+- `ForkActor` with `source_branch` forks a branch in turn. The new branch does not depend on its source: discarding the source leaves it running. Every branch still ends with the actor.
 - An actor above half its memory limit is not forked. Branches share the limit.
 - Suspending the actor ends its branches first. They are not in the snapshot.
 - A branch's outbound connections are reset when it is forked.
