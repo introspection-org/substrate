@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,6 +41,7 @@ import (
 	"go.ate.dev/substrate/internal/resources"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -106,7 +108,13 @@ func TestForkActor(t *testing.T) {
 	atespace, _ := e2e.DeploySubstrateFixture(t, ctx, clients, e2e.SubstrateFixtureManifests{
 		Pool:     "internal/e2e/fixtures/probe/probe-livefork.yaml.tmpl",
 		Template: "internal/e2e/fixtures/probe/probe-livefork-template.yaml.tmpl",
-	}, "livefork", nil)
+	}, "livefork", nil, e2e.WithGoldenSnapshotDisabled())
+	// Registered after the fixture, so it runs while the workers still exist.
+	t.Cleanup(func() {
+		if t.Failed() {
+			logWorkers(t, clients, atespace)
+		}
+	})
 
 	actor := &ateapi.ObjectRef{Atespace: atespace, Name: "forked"}
 	ref := resources.ActorRef{Atespace: atespace, Name: actor.GetName()}
@@ -184,6 +192,36 @@ func TestForkActor(t *testing.T) {
 	}
 	if code := statusOf(t, ctx, rc, ref, "two"); code == http.StatusOK {
 		t.Errorf("branch two still answers after its actor was suspended")
+	}
+}
+
+// logWorkers logs what the workers in namespace said that was not routine:
+// the runtime reports why it refused a sandbox there and nowhere else.
+func logWorkers(t *testing.T, clients *e2e.Clients, namespace string) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	pods, err := clients.K8s.CoreV1().Pods(namespace).List(ctx, metav1.ListOptions{})
+	if err != nil {
+		t.Logf("listing pods in %s: %v", namespace, err)
+		return
+	}
+	for _, pod := range pods.Items {
+		raw, err := clients.K8s.CoreV1().Pods(namespace).GetLogs(pod.Name, &corev1.PodLogOptions{}).DoRaw(ctx)
+		if err != nil {
+			t.Logf("reading logs of pod %s: %v", pod.Name, err)
+			continue
+		}
+		var kept []string
+		for _, line := range strings.Split(string(raw), "\n") {
+			if line == "" || strings.Contains(line, `"level":"INFO"`) || strings.Contains(line, `"message":"I1`) || strings.HasPrefix(line, "I1") || strings.Contains(line, `"level":"info"`) {
+				continue
+			}
+			kept = append(kept, line)
+		}
+		if len(kept) > 150 {
+			kept = kept[len(kept)-150:]
+		}
+		t.Logf("pod %s, %d lines:\n%s", pod.Name, len(kept), strings.Join(kept, "\n"))
 	}
 }
 
