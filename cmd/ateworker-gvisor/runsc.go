@@ -157,14 +157,24 @@ func (r *runsc) writeSpec(containerName string) error {
 		}
 		spec = ocispec.Build(ocispec.Options{ActorUID: r.actorUID, ActorDirs: r.actorDirs, Container: r.containers[i]})
 	}
-	ocispec.ShapeGVisor(spec, ocispec.GVisorOptions{
+	o := ocispec.GVisorOptions{
 		ActorUID:       r.actorUID,
 		ActorDirs:      r.actorDirs,
 		ContainerName:  containerName,
 		DurableVolumes: r.durableVolumes,
 		Size:           r.size,
 		LiveFork:       r.liveFork,
-	})
+	}
+	if r.liveFork {
+		var err error
+		if o.UIDMappings, err = ocispec.IdentityIDMappings("/proc/self/uid_map"); err != nil {
+			return err
+		}
+		if o.GIDMappings, err = ocispec.IdentityIDMappings("/proc/self/gid_map"); err != nil {
+			return err
+		}
+	}
+	ocispec.ShapeGVisor(spec, o)
 	return ocispec.Save(bundlePath, spec)
 }
 

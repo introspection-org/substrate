@@ -152,3 +152,17 @@ func TestBranchArgs(t *testing.T) {
 		t.Errorf("branchArgs() = %v, want %v", got, want)
 	}
 }
+
+// A sandbox the runtime can fork keeps its rootfs writes in memory, so its
+// snapshot has no rootfs bundle to restore or wait for.
+func TestLiveForkRestoresWithoutRootfsBundle(t *testing.T) {
+	memory := ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY
+	args, err := fsRestoreArgs(t.TempDir(), memory, true)
+	if err != nil || len(args) != 0 {
+		t.Errorf("fsRestoreArgs(liveFork) = %v, %v, want no arguments and no error", args, err)
+	}
+	containers := []*ateworkerpb.Container{{Name: "app"}}
+	if got := fsRestoreContainers(memory, containers, true); len(got) != 0 {
+		t.Errorf("fsRestoreContainers(liveFork) = %v, want none", got)
+	}
+}

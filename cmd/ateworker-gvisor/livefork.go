@@ -368,7 +368,7 @@ func (s *AteWorkerService) ForkWorkload(ctx context.Context, req *ateworkerpb.Fo
 	}
 	var memoryCurrent int64
 	if memoryLimit > 0 {
-		if memoryCurrent, err = cgroup.ActorLeafMemory(req.GetActorUid()); err != nil {
+		if memoryCurrent, err = cgroup.ActorLeafMemory(ocispec.GVisorCgroupLeaf(req.GetActorUid(), ocispec.SandboxID)); err != nil {
 			return nil, fmt.Errorf("while reading the actor's memory: %w", err)
 		}
 	}

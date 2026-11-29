@@ -66,6 +66,8 @@ A `SandboxConfig` version with `liveFork: true` names a gVisor runtime that can 
 - The sandbox uses the runtime's own network device (`--network=ttc --ttc-network-nat`) and reaches its file systems through the gofer (`--directfs=false --overlay2=all:memory`). A fork cannot clone a host file descriptor.
 - The Sentry is started inside the actor's network namespace, and the worker fails the actor if it finds it anywhere else. Outbound traffic then leaves through the actor's veth and its egress path, as on other versions.
 - The sandbox is not on the veth. A peer reaches a port of it through a `runsc port-forward` that the worker starts in the actor's namespace on first use.
+- The worker gives the sandbox a user namespace of its own, mapped as the worker's is. runsc makes one itself only with `--directfs`, and without one the gofer cannot chroot under the worker's capabilities.
+- The containers' rootfs writes are in the sandbox's memory. A `MEMORY` snapshot holds them in the checkpoint itself, with no `rootfs/` bundle, and a `ROOTFS` snapshot is refused.
 - Each container's output goes to a console inside the Sentry. The worker does not collect it yet, so the actor's containers log nothing.
 
 `ForkActor` makes a branch of a RUNNING actor on such a version: a copy of its running state inside the same sandbox, with the actor's identity and egress policy. A request reaches a branch with the `Ate-Target-Branch` header beside the actor's own routing. `DiscardActorBranch` ends one.

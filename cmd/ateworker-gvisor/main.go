@@ -922,6 +922,14 @@ func (s *AteWorkerService) CheckpointWorkload(ctx context.Context, req *ateworke
 	}
 
 	fsPaths := slices.Concat(rootfsFSCheckpointPaths(containers), durablePaths)
+	if rcmd.liveFork {
+		// The rootfs writes of a sandbox the runtime can fork are in its
+		// memory, which runsc cannot save as a bundle of their own.
+		if fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS {
+			return nil, apierror.FailedPrecondition("a sandbox that can be forked has no ROOTFS snapshot; use MEMORY")
+		}
+		fsPaths = durablePaths
+	}
 	var sandbox *sandboxProcess
 	if hosted != nil {
 		sandbox = hosted.sandbox
@@ -1232,7 +1240,7 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 		return nil, err
 	}
 	checkpointDir := req.GetActorDirs().GetRestoreDir()
-	restoreArgs, err := fsRestoreArgs(checkpointDir, fidelity)
+	restoreArgs, err := fsRestoreArgs(checkpointDir, fidelity, rcmd.liveFork)
 	if err != nil {
 		return nil, err
 	}
@@ -1345,7 +1353,7 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 			}
 		}
 		if len(restoreArgs) > 0 {
-			for _, ctr := range fsRestoreContainers(fidelity, containers) {
+			for _, ctr := range fsRestoreContainers(fidelity, containers, rcmd.liveFork) {
 				if err := rcmd.cmdWaitFSRestore(waitCtx, ctr); err != nil {
 					return err
 				}
