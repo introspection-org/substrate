@@ -76,6 +76,14 @@ Caches `<atespace>/<actor>` to worker IP bindings in `atenet-router` (`--atenet-
 - Version: introduced in v1.1 (off by default).
 - Docs: [Envoy Substrate Ingress Cache](../../cmd/dataplane/envoy/dynamic-modules/ingress-cache/README.md)
 
+### `LiveFork`
+
+Lets a `gvisor` `SandboxConfig` version declare a runtime that can fork a running sandbox (`liveFork`), and adds `ForkActor` and `DiscardActorBranch` to make and end branches of an actor on such a version.
+
+- Enable: `--preview=LiveFork` on the server and client opt-in (`kubectl ate --preview` or `Ate-Preview-Allowed: true`).
+- Version: introduced in v1.1 (off by default).
+- Docs: [Live fork](sandbox-classes.md#live-fork)
+
 ### `PerTemplateSnapshotLocation`
 
 Lets each `ActorTemplate` store actor snapshots under its own object-storage URI prefix (`snapshot_config.storage_location`) instead of `ate-api-server`'s cluster-wide `--snapshot-location`.

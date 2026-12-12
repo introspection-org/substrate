@@ -126,12 +126,22 @@ type SandboxVersionConfig struct {
 	//
 	// +optional
 	Assets map[string]map[string]AssetFile `json:"assets,omitempty"`
+
+	// liveFork says this version's runtime can fork a running sandbox, and
+	// has workers run its sandboxes so that it can. Only a gVisor runtime
+	// built for it can, and workers refuse such a sandbox unless the LiveFork
+	// preview gate is on. A snapshot taken on this version restores only on
+	// this version.
+	//
+	// +optional
+	LiveFork *bool `json:"liveFork,omitempty"`
 }
 
 // SandboxConfigSpec is the desired state of a SandboxConfig.
 //
 // +kubebuilder:validation:XValidation:rule="self.versions.exists(v, v.name == self.defaultVersion)",message="defaultVersion must name an entry in versions"
 // +kubebuilder:validation:XValidation:rule="!self.versions.exists(v, v.name == self.defaultVersion && has(v.state) && v.state == 'Disabled')",message="the version named by defaultVersion must not be Disabled"
+// +kubebuilder:validation:XValidation:rule="!has(self.sandboxClass) || self.sandboxClass == 'gvisor' || !self.versions.exists(v, has(v.liveFork) && v.liveFork)",message="liveFork is only for the gvisor sandbox class"
 type SandboxConfigSpec struct {
 	// sandboxClass is the sandbox runtime family this config applies to. A
 	// WorkerPool only uses SandboxConfigs whose sandboxClass matches the entry

@@ -16,6 +16,7 @@ package ocispec
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,7 +43,25 @@ type GVisorOptions struct {
 	// applies it; a microVM container's limits come from its own declared
 	// resources (see sizing).
 	Size sizing.SandboxSize
+	// LiveFork marks the bundle for a runtime that can fork a running sandbox.
+	LiveFork bool
+	// UIDMappings and GIDMappings give the sandbox a user namespace of its
+	// own, mapped as the worker's is. runsc makes one itself unless it runs
+	// with --directfs=false, as it does for LiveFork; without one its gofer
+	// would need CAP_SYS_CHROOT in the worker's.
+	UIDMappings []specs.LinuxIDMapping
+	GIDMappings []specs.LinuxIDMapping
 }
+
+// Annotations a runtime that can fork a running sandbox reads from a bundle.
+const (
+	// liveForkEligibleAnnotation lets the sandbox be forked.
+	liveForkEligibleAnnotation = "dev.timetravelcontainer.live-fork-eligible"
+	// internalConsoleAnnotation names the console that holds the container's
+	// stdio inside the Sentry. A fork cannot clone a host file descriptor.
+	// Each container of a sandbox needs its own name.
+	internalConsoleAnnotation = "dev.timetravelcontainer.internal-console"
+)
 
 // GVisorCgroupLeaf names an actor container's cgroup relative to the pod scope.
 func GVisorCgroupLeaf(actorUID, containerName string) string {
@@ -57,6 +76,10 @@ func ShapeGVisor(spec *specs.Spec, o GVisorOptions) {
 		spec.Annotations = make(map[string]string)
 	}
 	spec.Annotations["io.kubernetes.cri.container-name"] = o.ContainerName
+	if o.LiveFork {
+		spec.Annotations[liveForkEligibleAnnotation] = "true"
+		spec.Annotations[internalConsoleAnnotation] = o.ContainerName
+	}
 	if o.ContainerName == SandboxID {
 		spec.Annotations["io.kubernetes.cri.container-type"] = "sandbox"
 		for _, v := range o.DurableVolumes {
@@ -96,9 +119,34 @@ func ShapeGVisor(spec *specs.Spec, o GVisorOptions) {
 	if spec.Linux == nil {
 		spec.Linux = &specs.Linux{}
 	}
+	if len(o.UIDMappings) > 0 && len(o.GIDMappings) > 0 &&
+		!slices.ContainsFunc(spec.Linux.Namespaces, func(n specs.LinuxNamespace) bool { return n.Type == specs.UserNamespace }) {
+		spec.Linux.Namespaces = append(spec.Linux.Namespaces, specs.LinuxNamespace{Type: specs.UserNamespace})
+		spec.Linux.UIDMappings = o.UIDMappings
+		spec.Linux.GIDMappings = o.GIDMappings
+	}
 	// Set a colon-free default cgroupsPath relative to the pod scope.
 	if spec.Linux.CgroupsPath == "" {
 		spec.Linux.CgroupsPath = "/" + GVisorCgroupLeaf(o.ActorUID, o.ContainerName)
 	}
 	o.Size.ApplyToOCISpec(spec)
+}
+
+// IdentityIDMappings returns the mappings of a user namespace that maps every
+// ID the calling process's namespace does to itself, from its uid_map or
+// gid_map file.
+func IdentityIDMappings(mapFile string) ([]specs.LinuxIDMapping, error) {
+	raw, err := os.ReadFile(mapFile)
+	if err != nil {
+		return nil, fmt.Errorf("while reading %s: %w", mapFile, err)
+	}
+	var mappings []specs.LinuxIDMapping
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var inside, outside, size uint32
+		if _, err := fmt.Sscanf(line, "%d %d %d", &inside, &outside, &size); err != nil {
+			return nil, fmt.Errorf("while parsing %q in %s: %w", line, mapFile, err)
+		}
+		mappings = append(mappings, specs.LinuxIDMapping{ContainerID: inside, HostID: inside, Size: size})
+	}
+	return mappings, nil
 }

@@ -82,6 +82,11 @@ const (
 	// worker bindings and routes cache hits around ext_proc.
 	GateIngressCache Gate = "IngressCache"
 
+	// GateLiveFork controls whether a SandboxConfig version may declare that
+	// its gVisor runtime can fork a running sandbox, whether workers run
+	// actors on such a version so that it can, and the calls that fork one.
+	GateLiveFork Gate = "LiveFork"
+
 	// GatePerTemplateSnapshotLocation controls whether an ActorTemplate may
 	// set snapshotConfig.storage_location. When disabled, the API rejects the
 	// field and snapshots are stored under ate-api-server's
@@ -136,6 +141,14 @@ var realGates = map[Gate]GateInfo{
 			"lowering ingress latency and reducing `ResumeActor` load on `ate-api-server`.",
 		Docs: []DocLink{
 			{Title: "Envoy Substrate Ingress Cache", Path: "../../cmd/dataplane/envoy/dynamic-modules/ingress-cache/README.md"},
+		},
+	},
+	GateLiveFork: {
+		IntroducedIn: "v1.1",
+		ClientOptIn:  true,
+		Description:  "Lets a `gvisor` `SandboxConfig` version declare a runtime that can fork a running sandbox (`liveFork`), and adds `ForkActor` and `DiscardActorBranch` to make and end branches of an actor on such a version.",
+		Docs: []DocLink{
+			{Title: "Live fork", Path: "sandbox-classes.md#live-fork"},
 		},
 	},
 	GatePerTemplateSnapshotLocation: {
