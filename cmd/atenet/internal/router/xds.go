@@ -51,6 +51,7 @@ import (
 	setfilterstatecommonv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/common/set_filter_state/v3"
 	httpdynamicmodulesv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/dynamic_modules/v3"
 	extprocv3filter "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
+	headermutationv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/header_mutation/v3"
 	routerv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/router/v3"
 	setfilterstatev3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/set_filter_state/v3"
 	originaldstv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/listener/original_dst/v3"
@@ -128,6 +129,11 @@ const (
 	// httpExtProcFilterName is envoy.filters.http.ext_proc's own well-known
 	// name, used as the HttpFilter.Name in buildHcm.
 	httpExtProcFilterName = "envoy.filters.http.ext_proc"
+
+	// httpHeaderMutationFilterName is envoy.filters.http.header_mutation's
+	// well-known name, used in buildHcm to strip x-ate-not-delivered from
+	// upstream response trailers unconditionally (even with IngressCache off).
+	httpHeaderMutationFilterName = "envoy.filters.http.header_mutation"
 
 	// httpDynamicModulesFilterName is envoy.filters.http.dynamic_modules's
 	// well-known name, used as the HttpFilter.Name in buildHcm.
@@ -228,13 +234,16 @@ const routeIdleTimeoutMargin = 30 * time.Second
 
 // Filter state that carries the routing decision into actor_connect.
 // tunnelKeyFilterStateKey is the only hashable value and Envoy pools tunnels by
-// it, so a tunnel only carries one actor and port. A second hashable value
-// would split the pool, since Envoy hashes them in map order.
+// it, so a tunnel only carries one actor, port and branch. A second hashable
+// value would split the pool, since Envoy hashes them in map order.
 const (
 	tunnelKeyFilterStateKey    = "dev.ate.tunnel.key"
 	tunnelWorkerFilterStateKey = "dev.ate.tunnel.worker"
 	tunnelActorFilterStateKey  = "dev.ate.tunnel.actor"
 	tunnelPortFilterStateKey   = "dev.ate.tunnel.port"
+	// tunnelBranchFilterStateKey is the request's Ate-Target-Branch, "-" when
+	// it has none, which atunnel does not take for a branch.
+	tunnelBranchFilterStateKey = "dev.ate.tunnel.branch"
 )
 
 // connectPoolFilterStateKey is the only hashable value on the CONNECT chain.
@@ -1121,6 +1130,10 @@ func (x *XdsServer) buildRoutes() *routev3.RouteConfiguration {
 					AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
 				},
 			},
+			RequestHeadersToRemove: []string{atenet.NoRouterReplayHeader},
+			// Strips the actor's header. The ingress-cache filter sets its own
+			// after the router has applied this.
+			ResponseHeadersToRemove: []string{atenet.NotDeliveredHeader},
 		})
 	}
 	return &routev3.RouteConfiguration{
@@ -1198,8 +1211,15 @@ func (x *XdsServer) buildActorTunnelRoutes() []*routev3.Route {
 			Action: &routev3.Route_Route{
 				Route: x.workloadRouteAction(cluster),
 			},
-			// Nothing past this point strips it before the actor.
-			RequestHeadersToRemove: []string{atenet.TargetActorHeader},
+			// Nothing past this point strips these before the actor. The branch
+			// header stays: the ingress cache replays a refused request from
+			// these headers, and without it the replay would reach the actor
+			// itself instead of failing as the first try did.
+			RequestHeadersToRemove: []string{atenet.TargetActorHeader, atenet.NoRouterReplayHeader},
+			// atunnel relays tunneled responses as raw bytes and can't strip
+			// these headers. Its own rejections fail the CONNECT directly and
+			// never reach this route.
+			ResponseHeadersToRemove: []string{atunnelingress.StaleAssignmentHeader, atenet.NotDeliveredHeader},
 		}
 	}
 	grpcHeaders := []*routev3.HeaderMatcher{
@@ -1321,12 +1341,14 @@ func actorTunnelFilterStateFilter() *hcmv3.HttpFilter {
 	worker := "%DYNAMIC_METADATA(" + ingress.OriginalDstMetadataKey + ":" + ingress.OriginalDstAddressKey + ")%"
 	actor := "%REQ(" + atenet.TargetActorHeader + ")%"
 	port := "%DYNAMIC_METADATA(" + ingress.OriginalDstMetadataKey + ":" + ingress.OriginalDstPortKey + ")%"
+	branch := "%REQ(" + atunnelingress.TargetBranchHeader + ")%"
 	once := setfilterstatecommonv3.FilterStateValue_ONCE
 	return setFilterStateHTTPFilter(
-		filterStateValue(tunnelKeyFilterStateKey, "envoy.hashable_string", worker+"|"+actor+"|"+port, once),
+		filterStateValue(tunnelKeyFilterStateKey, "envoy.hashable_string", worker+"|"+actor+"|"+port+"|"+branch, once),
 		filterStateValue(tunnelWorkerFilterStateKey, "envoy.string", worker, once),
 		filterStateValue(tunnelActorFilterStateKey, "envoy.string", actor, once),
 		filterStateValue(tunnelPortFilterStateKey, "envoy.string", port, once),
+		filterStateValue(tunnelBranchFilterStateKey, "envoy.string", branch, once),
 	)
 }
 
@@ -1339,6 +1361,30 @@ func workerIdentityFilterStateFilter() *hcmv3.HttpFilter {
 	return setFilterStateHTTPFilter(
 		filterStateValue(upstreamSANsFilterStateKey, "", workerID, setfilterstatecommonv3.FilterStateValue_ONCE),
 	)
+}
+
+// notDeliveredTrailerStripFilter strips x-ate-not-delivered from upstream
+// HTTP/2 response trailers unconditionally (even with IngressCache disabled),
+// since Route.ResponseHeadersToRemove only covers response headers. Placed
+// between the ingress-cache filter and ext_proc so on the encode path it runs
+// before the ingress-cache filter (leaving the filter's own header intact).
+func notDeliveredTrailerStripFilter() *hcmv3.HttpFilter {
+	return &hcmv3.HttpFilter{
+		Name: httpHeaderMutationFilterName,
+		ConfigType: &hcmv3.HttpFilter_TypedConfig{
+			TypedConfig: newAny(&headermutationv3.HeaderMutation{
+				Mutations: &headermutationv3.Mutations{
+					ResponseTrailersMutations: []*mutationrulesv3.HeaderMutation{
+						{
+							Action: &mutationrulesv3.HeaderMutation_Remove{
+								Remove: atenet.NotDeliveredHeader,
+							},
+						},
+					},
+				},
+			}),
+		},
+	}
 }
 
 // buildActorConnectListener turns each connection from an actor_tunnel cluster
@@ -1386,6 +1432,13 @@ func buildActorConnectListener(ingressCache bool) *listenerv3.Listener {
 											},
 											AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
 										},
+										{
+											Header: &corev3.HeaderValue{
+												Key:   atunnelingress.TargetBranchHeader,
+												Value: "%FILTER_STATE(" + tunnelBranchFilterStateKey + ":PLAIN)%",
+											},
+											AppendAction: corev3.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
+										},
 									},
 									// Logs why atunnel refused a CONNECT; the
 									// client only sees a 503.
@@ -1411,8 +1464,8 @@ func buildActorConnectListener(ingressCache bool) *listenerv3.Listener {
 }
 
 // ingressCacheTunnelWatcherFilter is the ingress-cache module's network filter for
-// actor_connect. It must run ahead of tcp_proxy to see the tunnel's bytes and
-// close; see ingressCacheTunnelWatcherFilterName.
+// actor_connect. It must run ahead of tcp_proxy to see the tunnel close; see
+// ingressCacheTunnelWatcherFilterName.
 func ingressCacheTunnelWatcherFilter() *listenerv3.Filter {
 	return &listenerv3.Filter{
 		Name: networkDynamicModulesFilterName,
@@ -1566,6 +1619,7 @@ func (x *XdsServer) buildHcm(statPrefix string, captureActorRouting bool) *anypb
 		})
 	}
 	httpFilters = append(httpFilters,
+		notDeliveredTrailerStripFilter(),
 		&hcmv3.HttpFilter{
 			Name: httpExtProcFilterName,
 			ConfigType: &hcmv3.HttpFilter_TypedConfig{

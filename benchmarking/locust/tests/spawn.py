@@ -21,7 +21,21 @@ cmd/benchmarking/boomer-worker/; this Python class is declared only so the maste
 
 import os
 
-if os.environ.get("LOCUST_NO_SPAWN_USER") != "1":
+
+def workloads(test):
+    """The glutton ActorTemplate, sized from the test's tests.yaml entry."""
+    config = {}
+    if test.get("actorMemory") not in (None, ""):
+        config["actorMemory"] = test["actorMemory"]
+    if test.get("actorCPU") not in (None, ""):
+        config["actorCPU"] = test["actorCPU"]
+    if "workerWaitTimeout" in test and test["workerWaitTimeout"] is not None:
+        config["workerWaitTimeout"] = int(test["workerWaitTimeout"])
+    return [("glutton", config)]
+
+
+# The orchestrator sets LOCUST_NO_USERS=1 to call workloads() without locust.
+if os.environ.get("LOCUST_NO_SPAWN_USER") != "1" and os.environ.get("LOCUST_NO_USERS") != "1":
     from locust import User, task
     from common.boomer_config import init_boomer_config
 

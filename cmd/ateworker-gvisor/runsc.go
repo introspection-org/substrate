@@ -18,6 +18,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -47,12 +49,41 @@ type runsc struct {
 	flags *flagStore
 	// enableCoreTags enables Linux core scheduling tags (--enable-core-tags).
 	enableCoreTags bool
+	// liveFork runs the sandbox so that the runtime can fork it.
+	liveFork bool
+	// startInSandboxNetNS starts a command in the network namespace the
+	// sandbox runs in. Set when liveFork is.
+	startInSandboxNetNS func(context.Context, *exec.Cmd) error
 }
+
+// runBoot runs the command that boots the Sentry. On --network=ttc runsc
+// leaves the Sentry in the network namespace of that command, where it also
+// dials out, so for a forkable sandbox the command runs in the actor's.
+func (r *runsc) runBoot(ctx context.Context, cmd *exec.Cmd) error {
+	if !r.liveFork {
+		return cmd.Run()
+	}
+	if r.startInSandboxNetNS == nil {
+		return errors.New("a forkable sandbox has no network namespace to boot in")
+	}
+	if err := r.startInSandboxNetNS(ctx, cmd); err != nil {
+		return err
+	}
+	return cmd.Wait()
+}
+
+// liveForkFlags are what a sandbox needs for the runtime to fork it: a network
+// device the runtime can clone, and file systems reached through the gofer,
+// since a fork cannot clone a host file descriptor. They go on every command.
+// A container takes its configuration from the command that starts it, and a
+// start that differs from the create gets the Sentry killed by its seccomp
+// filter.
+var liveForkFlags = []string{"--network=ttc", "--ttc-network-nat", "--directfs=false", "--overlay2=all:memory"}
 
 // buildArgs constructs the runsc argument vector for command, appending
 // containerName at the end if non-empty:
 //
-//	<combined globalFlags> -root <stateDir> <command> <subcommandFlags> <extraArgs> [<containerName>]
+//	<combined globalFlags> [--enable-core-tags] [liveForkFlags] -root <stateDir> <command> <subcommandFlags> <extraArgs> [<containerName>]
 func (r *runsc) buildArgs(command, containerName string, extraArgs ...string) []string {
 	cfg := r.flags.get()
 	globalFlags := cfg.globalFlags(command)
@@ -63,6 +94,9 @@ func (r *runsc) buildArgs(command, containerName string, extraArgs ...string) []
 	args = append(args, globalFlags...)
 	if r.enableCoreTags {
 		args = append(args, "--enable-core-tags")
+	}
+	if r.liveFork {
+		args = append(args, liveForkFlags...)
 	}
 	args = append(args, "-root", runscStateDir(r.actorDirs))
 	args = append(args, command)
@@ -124,13 +158,24 @@ func (r *runsc) writeSpec(containerName string) error {
 		}
 		spec = ocispec.Build(ocispec.Options{ActorUID: r.actorUID, ActorDirs: r.actorDirs, Container: r.containers[i]})
 	}
-	ocispec.ShapeGVisor(spec, ocispec.GVisorOptions{
+	o := ocispec.GVisorOptions{
 		ActorUID:       r.actorUID,
 		ActorDirs:      r.actorDirs,
 		ContainerName:  containerName,
 		DurableVolumes: r.durableVolumes,
 		Size:           r.size,
-	})
+		LiveFork:       r.liveFork,
+	}
+	if r.liveFork {
+		var err error
+		if o.UIDMappings, err = ocispec.IdentityIDMappings("/proc/self/uid_map"); err != nil {
+			return err
+		}
+		if o.GIDMappings, err = ocispec.IdentityIDMappings("/proc/self/gid_map"); err != nil {
+			return err
+		}
+	}
+	ocispec.ShapeGVisor(spec, o)
 	return ocispec.Save(bundlePath, spec)
 }
 
@@ -156,8 +201,12 @@ func (r *runsc) cmdCreate(ctx context.Context, out io.Writer, containerName stri
 	cmd.Stdout = out
 	cmd.Stderr = out
 
-	err := cmd.Run()
-	if err != nil {
+	// Creating the sandbox boots the Sentry; the containers join it.
+	run := cmd.Run
+	if containerName == ocispec.SandboxID {
+		run = func() error { return r.runBoot(ctx, cmd) }
+	}
+	if err := run(); err != nil {
 		return fmt.Errorf("while running `runsc create`: %w", err)
 	}
 
@@ -301,6 +350,46 @@ func (r *runsc) runWait(ctx context.Context, containerName string, extraArgs ...
 func (r *runsc) cmdWait(ctx context.Context, containerName string) error {
 	slog.InfoContext(ctx, "About to run runsc wait", slog.String("container", containerName))
 	return r.runWait(ctx, containerName)
+}
+
+// cmdState returns the container's status, as `runsc state` prints it:
+// running while the first process lives, stopped after it exits or when the
+// sandbox is gone.
+func (r *runsc) cmdState(ctx context.Context, containerName string) (string, error) {
+	cmd := r.command(ctx, r.buildArgs("state", containerName))
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("while running `runsc state`: %w", err)
+	}
+	var state struct {
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(out, &state); err != nil {
+		return "", fmt.Errorf("while parsing `runsc state` output: %w", err)
+	}
+	return state.Status, nil
+}
+
+// cmdExitCode returns the exit code `runsc wait` prints for the container. It
+// blocks while the container runs.
+func (r *runsc) cmdExitCode(ctx context.Context, containerName string) (int32, error) {
+	cmd := r.command(ctx, r.buildArgs("wait", containerName))
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return 0, fmt.Errorf("while running `runsc wait`: %w", err)
+	}
+	var result struct {
+		ExitStatus *int32 `json:"exitStatus"`
+	}
+	if err := json.Unmarshal(out, &result); err != nil {
+		return 0, fmt.Errorf("while parsing `runsc wait` output: %w", err)
+	}
+	if result.ExitStatus == nil {
+		return 0, fmt.Errorf("`runsc wait` printed no exit status: %q", out)
+	}
+	return *result.ExitStatus, nil
 }
 
 // cmdWaitRestore blocks until background page loading from `runsc restore -background` completes.

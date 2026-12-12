@@ -23,7 +23,21 @@ sole owner of AteEnvUser load.
 
 import os
 
-if os.environ.get("LOCUST_NO_ATE_ENV_USER") != "1":
+
+def workloads(test):
+    """The ate-env ActorTemplate, sized from the test's tests.yaml entry."""
+    config = {}
+    if test.get("actorMemory") not in (None, ""):
+        config["actorMemory"] = test["actorMemory"]
+    if test.get("actorCPU") not in (None, ""):
+        config["actorCPU"] = test["actorCPU"]
+    if "workerWaitTimeout" in test and test["workerWaitTimeout"] is not None:
+        config["workerWaitTimeout"] = int(test["workerWaitTimeout"])
+    return [("ate_env", config)]
+
+
+# The orchestrator sets LOCUST_NO_USERS=1 to call workloads() without locust.
+if os.environ.get("LOCUST_NO_ATE_ENV_USER") != "1" and os.environ.get("LOCUST_NO_USERS") != "1":
     from locust import User, task
     from common.boomer_config import init_boomer_config
 

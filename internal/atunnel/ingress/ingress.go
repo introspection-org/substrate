@@ -42,15 +42,22 @@ const (
 	// mTLS CONNECT tunnels from the ingress router.
 	DefaultConnectPort = 8443
 
-	// staleAssignmentHeader distinguishes an atunnel routing rejection from a
+	// StaleAssignmentHeader distinguishes an atunnel routing rejection from a
 	// 421 returned by the actor application itself.
-	staleAssignmentHeader = "X-Ate-Assignment-Stale"
+	StaleAssignmentHeader = "X-Ate-Assignment-Stale"
 	// TargetPortHeader carries the port to reach on the actor: the CONNECT
 	// :authority's port for arbitrary-port ingress, or the default 80
 	// otherwise (see atenet-router's HandleRequestHeaders). cfg.Upstream is
 	// fixed for the Server's lifetime, so this lets the port vary per
 	// request; stripped before the request reaches the actor.
 	TargetPortHeader = "X-Ate-Target-Port"
+	// TargetBranchHeader names the branch of the target actor that a request
+	// is for. Without it the request is for the actor's main branch. It
+	// reaches the branch: the router replays a refused request from its
+	// headers, so nothing on the way may strip it.
+	TargetBranchHeader = "Ate-Target-Branch"
+	// branchHostSuffix ends the host a branch is dialed at.
+	branchHostSuffix = ".branch.ate.internal"
 )
 
 // ParsePort parses s as a TCP port number, returning ok=false for anything
@@ -61,6 +68,24 @@ func ParsePort(s string) (port int, ok bool) {
 		return 0, false
 	}
 	return p, true
+}
+
+// BranchHost returns the host a request for branch is dialed at. A branch has
+// a host of its own so that a connection pool keyed by address never hands a
+// connection to one branch to a request for another.
+func BranchHost(branch string) string { return branch + branchHostSuffix }
+
+// BranchFromHost returns the branch that host names, if it names one.
+func BranchFromHost(host string) (string, bool) {
+	branch, ok := strings.CutSuffix(host, branchHostSuffix)
+	return branch, ok && branch != ""
+}
+
+// targetBranch returns the branch a request names. A name that is not a
+// short name is no branch.
+func targetBranch(h http.Header) (string, bool) {
+	branch := h.Get(TargetBranchHeader)
+	return branch, branch != "" && resources.IsValidResourceName(branch)
 }
 
 // DialFunc dials a network address. It matches net.Dialer.DialContext.
@@ -189,12 +214,15 @@ func newActorProxy(upstream *url.URL, dial DialFunc) *httputil.ReverseProxy {
 			if p, ok := ParsePort(port); ok {
 				pr.Out.URL.Host = net.JoinHostPort(upstream.Hostname(), strconv.Itoa(p))
 			}
+			if branch, ok := targetBranch(pr.In.Header); ok {
+				pr.Out.URL.Host = net.JoinHostPort(BranchHost(branch), pr.Out.URL.Port())
+			}
 			pr.SetXForwarded()
 		},
 		// Prevent untrusted actor responses from spoofing routing rejections
 		// to trigger cache evictions and stream restarts in the ingress router.
 		ModifyResponse: func(resp *http.Response) error {
-			resp.Header.Del(staleAssignmentHeader)
+			resp.Header.Del(StaleAssignmentHeader)
 			return nil
 		},
 		Transport: newProtocolMirrorTransport(dial),
@@ -304,6 +332,10 @@ func (s *Server) serve(ctx context.Context, lis net.Listener, handler http.Handl
 		Handler:           handler,
 		TLSConfig:         tlsConfig,
 		ReadHeaderTimeout: 10 * time.Second,
+		// Close a connection the router stopped reading. A write to it blocks
+		// its handler, a stream reset queues behind that write, and
+		// Deactivate waits for the handler.
+		HTTP2: &http.HTTP2Config{WriteByteTimeout: 10 * time.Second},
 	}
 	done := make(chan struct{})
 	go func() {
@@ -350,7 +382,11 @@ func (s *Server) serveConnectHTTP(w http.ResponseWriter, r *http.Request) {
 
 	dialCtx, cancelDial := context.WithTimeout(ctx, 5*time.Second)
 	defer cancelDial()
-	upstream, err := active.dial(dialCtx, "tcp", net.JoinHostPort(s.upstream.Hostname(), port))
+	host := s.upstream.Hostname()
+	if branch, ok := targetBranch(r.Header); ok {
+		host = BranchHost(branch)
+	}
+	upstream, err := active.dial(dialCtx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		slog.WarnContext(r.Context(), "atunnel CONNECT upstream failed", slog.Any("actor", active.ref), slog.String("port", port), slog.Any("err", err))
 		http.Error(w, "bad gateway", http.StatusBadGateway)
@@ -385,26 +421,40 @@ func (s *Server) serveH1Connect(w http.ResponseWriter, upstream net.Conn, ctx co
 		return
 	}
 
-	relayWithHalfClose(ctx, log, upstream, rw, downstream, downstream)
+	relayWithHalfClose(ctx, log, upstream, rw, downstream, downstream, func() { _ = downstream.Close() })
 }
 
 func (s *Server) serveH2Connect(w http.ResponseWriter, r *http.Request, upstream net.Conn, ctx context.Context, log *slog.Logger) {
 	// A HTTP/2 CONNECT tunnel is a pair of streams, not a hijackable TCP
 	// socket. Send the response headers before copying so the peer can start
 	// sending DATA frames, then flush each upstream write promptly.
+	rc := http.NewResponseController(w)
 	w.WriteHeader(http.StatusOK)
-	if err := http.NewResponseController(w).Flush(); err != nil {
+	if err := rc.Flush(); err != nil {
 		return
 	}
 
-	relayWithHalfClose(ctx, log, upstream, r.Body, flushingWriter{ResponseWriter: w}, r.Body)
+	// A write deadline in the past resets the stream, so a copy blocked on
+	// the router's flow-control window returns and the relay can finish
+	// before this handler does. The deadline is a fixed time: time.Now() can
+	// equal the server's clock, and the reset then runs from a timer. A
+	// stream the router reset, or one whose connection closed, is closed
+	// already and its writes fail, so it gets no reset.
+	abort := func() {
+		if r.Context().Err() == nil {
+			_ = rc.SetWriteDeadline(time.Unix(1, 0))
+		}
+	}
+	relayWithHalfClose(ctx, log, upstream, r.Body, flushingWriter{ResponseWriter: w}, r.Body, abort)
 }
 
 // relayWithHalfClose copies a CONNECT stream between the router
 // (downstream) and the actor (upstream). It half-closes the actor connection
 // when the router stops sending, and closes the downstream when the actor
-// does, so a router that reuses tunnels doesn't send into a dead one.
-func relayWithHalfClose(ctx context.Context, log *slog.Logger, upstream net.Conn, downstreamReader io.Reader, downstreamWriter io.Writer, downstreamCloser io.Closer) {
+// does, so a router that reuses tunnels doesn't send into a dead one. On
+// cancel it aborts the downstream and waits for the actor-to-router copy: an
+// HTTP/2 ResponseWriter must not be used once its handler returned.
+func relayWithHalfClose(ctx context.Context, log *slog.Logger, upstream net.Conn, downstreamReader io.Reader, downstreamWriter io.Writer, downstreamCloser io.Closer, abortDownstream func()) {
 	start := time.Now()
 	go func() {
 		n, err := io.Copy(upstream, downstreamReader)
@@ -421,6 +471,8 @@ func relayWithHalfClose(ctx context.Context, log *slog.Logger, upstream net.Conn
 	case <-ctx.Done():
 		log.DebugContext(ctx, "atunnel CONNECT canceled", slog.Any("cause", context.Cause(ctx)), slog.Duration("after", time.Since(start)))
 		_ = upstream.Close()
+		abortDownstream()
+		<-actorDone
 	case <-actorDone:
 	}
 	_ = downstreamCloser.Close()
@@ -579,7 +631,7 @@ func (s *Server) authorize(r *http.Request) (*activation, context.Context, func(
 var errActorDeactivated = errors.New("ingress: actor deactivated")
 
 func sendRejectResponse(w http.ResponseWriter) {
-	w.Header().Set(staleAssignmentHeader, "true")
+	w.Header().Set(StaleAssignmentHeader, "true")
 	http.Error(w, "misdirected request", http.StatusMisdirectedRequest)
 }
 

@@ -39,6 +39,9 @@ const (
 	Worker_GetWorkloadStats_FullMethodName       = "/ateworker.Worker/GetWorkloadStats"
 	Worker_GetActiveWorkloadStats_FullMethodName = "/ateworker.Worker/GetActiveWorkloadStats"
 	Worker_TerminateWorkload_FullMethodName      = "/ateworker.Worker/TerminateWorkload"
+	Worker_ForkWorkload_FullMethodName           = "/ateworker.Worker/ForkWorkload"
+	Worker_DeleteWorkloadBranch_FullMethodName   = "/ateworker.Worker/DeleteWorkloadBranch"
+	Worker_ListWorkloadBranches_FullMethodName   = "/ateworker.Worker/ListWorkloadBranches"
 )
 
 // WorkerClient is the client API for Worker service.
@@ -125,6 +128,14 @@ type WorkerClient interface {
 	// TerminateWorkload stops and deletes container workloads and cleans up
 	// network and bundle overlays on the worker.
 	TerminateWorkload(ctx context.Context, in *TerminateWorkloadRequest, opts ...grpc.CallOption) (*TerminateWorkloadResponse, error)
+	// ForkWorkload forks a branch from the main branch of a running actor's
+	// sandbox. The sandbox must have been run or restored with live_fork.
+	ForkWorkload(ctx context.Context, in *ForkWorkloadRequest, opts ...grpc.CallOption) (*ForkWorkloadResponse, error)
+	// DeleteWorkloadBranch destroys a branch that ForkWorkload made.
+	DeleteWorkloadBranch(ctx context.Context, in *DeleteWorkloadBranchRequest, opts ...grpc.CallOption) (*DeleteWorkloadBranchResponse, error)
+	// ListWorkloadBranches lists the branches ForkWorkload made of an actor's
+	// sandbox that still exist, whatever they were forked from.
+	ListWorkloadBranches(ctx context.Context, in *ListWorkloadBranchesRequest, opts ...grpc.CallOption) (*ListWorkloadBranchesResponse, error)
 }
 
 type workerClient struct {
@@ -189,6 +200,36 @@ func (c *workerClient) TerminateWorkload(ctx context.Context, in *TerminateWorkl
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TerminateWorkloadResponse)
 	err := c.cc.Invoke(ctx, Worker_TerminateWorkload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workerClient) ForkWorkload(ctx context.Context, in *ForkWorkloadRequest, opts ...grpc.CallOption) (*ForkWorkloadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ForkWorkloadResponse)
+	err := c.cc.Invoke(ctx, Worker_ForkWorkload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workerClient) DeleteWorkloadBranch(ctx context.Context, in *DeleteWorkloadBranchRequest, opts ...grpc.CallOption) (*DeleteWorkloadBranchResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteWorkloadBranchResponse)
+	err := c.cc.Invoke(ctx, Worker_DeleteWorkloadBranch_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workerClient) ListWorkloadBranches(ctx context.Context, in *ListWorkloadBranchesRequest, opts ...grpc.CallOption) (*ListWorkloadBranchesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListWorkloadBranchesResponse)
+	err := c.cc.Invoke(ctx, Worker_ListWorkloadBranches_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -279,6 +320,14 @@ type WorkerServer interface {
 	// TerminateWorkload stops and deletes container workloads and cleans up
 	// network and bundle overlays on the worker.
 	TerminateWorkload(context.Context, *TerminateWorkloadRequest) (*TerminateWorkloadResponse, error)
+	// ForkWorkload forks a branch from the main branch of a running actor's
+	// sandbox. The sandbox must have been run or restored with live_fork.
+	ForkWorkload(context.Context, *ForkWorkloadRequest) (*ForkWorkloadResponse, error)
+	// DeleteWorkloadBranch destroys a branch that ForkWorkload made.
+	DeleteWorkloadBranch(context.Context, *DeleteWorkloadBranchRequest) (*DeleteWorkloadBranchResponse, error)
+	// ListWorkloadBranches lists the branches ForkWorkload made of an actor's
+	// sandbox that still exist, whatever they were forked from.
+	ListWorkloadBranches(context.Context, *ListWorkloadBranchesRequest) (*ListWorkloadBranchesResponse, error)
 	mustEmbedUnimplementedWorkerServer()
 }
 
@@ -306,6 +355,15 @@ func (UnimplementedWorkerServer) GetActiveWorkloadStats(context.Context, *GetAct
 }
 func (UnimplementedWorkerServer) TerminateWorkload(context.Context, *TerminateWorkloadRequest) (*TerminateWorkloadResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TerminateWorkload not implemented")
+}
+func (UnimplementedWorkerServer) ForkWorkload(context.Context, *ForkWorkloadRequest) (*ForkWorkloadResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ForkWorkload not implemented")
+}
+func (UnimplementedWorkerServer) DeleteWorkloadBranch(context.Context, *DeleteWorkloadBranchRequest) (*DeleteWorkloadBranchResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteWorkloadBranch not implemented")
+}
+func (UnimplementedWorkerServer) ListWorkloadBranches(context.Context, *ListWorkloadBranchesRequest) (*ListWorkloadBranchesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListWorkloadBranches not implemented")
 }
 func (UnimplementedWorkerServer) mustEmbedUnimplementedWorkerServer() {}
 func (UnimplementedWorkerServer) testEmbeddedByValue()                {}
@@ -436,6 +494,60 @@ func _Worker_TerminateWorkload_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Worker_ForkWorkload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ForkWorkloadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServer).ForkWorkload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Worker_ForkWorkload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServer).ForkWorkload(ctx, req.(*ForkWorkloadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Worker_DeleteWorkloadBranch_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteWorkloadBranchRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServer).DeleteWorkloadBranch(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Worker_DeleteWorkloadBranch_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServer).DeleteWorkloadBranch(ctx, req.(*DeleteWorkloadBranchRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Worker_ListWorkloadBranches_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListWorkloadBranchesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServer).ListWorkloadBranches(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Worker_ListWorkloadBranches_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServer).ListWorkloadBranches(ctx, req.(*ListWorkloadBranchesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Worker_ServiceDesc is the grpc.ServiceDesc for Worker service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -466,6 +578,18 @@ var Worker_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "TerminateWorkload",
 			Handler:    _Worker_TerminateWorkload_Handler,
+		},
+		{
+			MethodName: "ForkWorkload",
+			Handler:    _Worker_ForkWorkload_Handler,
+		},
+		{
+			MethodName: "DeleteWorkloadBranch",
+			Handler:    _Worker_DeleteWorkloadBranch_Handler,
+		},
+		{
+			MethodName: "ListWorkloadBranches",
+			Handler:    _Worker_ListWorkloadBranches_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

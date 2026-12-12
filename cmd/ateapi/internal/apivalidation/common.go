@@ -33,26 +33,26 @@ func ateDeepEqual[T any](a, b T) bool {
 	return resources.DeepEqual(a, b)
 }
 
-// MakeCreateOp returns an operation.Operation for a create operation. If ctx
-// has opted-out of preview features, the returned operation will have all
-// preview gates disabled (see preview.Header).
-func MakeCreateOp(ctx context.Context) operation.Operation {
-	return operation.Operation{Type: operation.Create, OptionGetter: optionsFor(ctx)}
+// MakeCreateOp returns an operation.Operation for a create operation with the
+// preview gates in gates. If ctx has opted out of preview features, all gates
+// are disabled (see preview.Header).
+func MakeCreateOp(ctx context.Context, gates *preview.Gates) operation.Operation {
+	return operation.Operation{Type: operation.Create, OptionGetter: optionsFor(ctx, gates)}
 }
 
-// MakeUpdateOp returns an operation.Operation for an update operation. If ctx
-// has opted-out of preview features, the returned operation will have all
-// preview gates disabled (see preview.Header).
-func MakeUpdateOp(ctx context.Context) operation.Operation {
-	return operation.Operation{Type: operation.Update, OptionGetter: optionsFor(ctx)}
+// MakeUpdateOp returns an operation.Operation for an update operation with the
+// preview gates in gates. If ctx has opted out of preview features, all gates
+// are disabled (see preview.Header).
+func MakeUpdateOp(ctx context.Context, gates *preview.Gates) operation.Operation {
+	return operation.Operation{Type: operation.Update, OptionGetter: optionsFor(ctx, gates)}
 }
 
 // optionsFor returns a getter for the preview gates enabled for ctx.
-func optionsFor(ctx context.Context) operation.OptionGetter {
+func optionsFor(ctx context.Context, gates *preview.Gates) operation.OptionGetter {
 	if preview.IsOptedOut(ctx) {
-		return preview.NewDisabledOptionGetter()
+		return gates.DisabledOptionGetter()
 	}
-	return preview.NewOptionGetter()
+	return gates.OptionGetter()
 }
 
 // ValidateCustom_ResourceMetadata checks the server-stamped timestamps: each,
@@ -102,6 +102,17 @@ func validateDualStackIPs(fldPath *field.Path, ips []string) field.ErrorList {
 		*seen = true
 	}
 	return errs
+}
+
+// ValidateSnapshotCapabilities validates a SnapshotCapabilities message
+// returned by atelet against the generated declarative validation rules.
+// A nil caps is valid.
+func ValidateSnapshotCapabilities(ctx context.Context, gates *preview.Gates, caps *ateapi.SnapshotCapabilities) field.ErrorList {
+	if caps == nil {
+		return nil
+	}
+	op := MakeCreateOp(ctx, gates)
+	return Validate_SnapshotCapabilities(ctx, op, field.NewPath("capabilities"), caps, nil)
 }
 
 // validateSPIFFEID checks that id is a SPIFFE ID. Presence and length are

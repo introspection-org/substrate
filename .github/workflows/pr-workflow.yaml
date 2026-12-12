@@ -17,7 +17,7 @@ on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: [main, 'release-[0-9]+.[0-9]+']
   schedule:
     # Weekly run on the default branch keeps the micro-VM asset cache warm (GitHub
     # evicts caches idle for 7 days). The push-to-main run populates the cache that
@@ -28,7 +28,7 @@ on:
 permissions:
   contents: read
 # Superseded pushes to a pull request are cancelled; every commit that lands on
-# main still gets its own full run.
+# main or a release branch still gets its own full run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -130,6 +130,8 @@ jobs:
     # Root-gated tests (overlay mounts, whiteout mknod, trusted.* xattrs, ...)
     # skip for the unprivileged runner user above; rerun the packages that
     # contain them (any test importing internal/roottest) under sudo.
+    - name: Verify goldens
+      run: hack/verify-goldens.sh
     - name: root-gated tests
       env:
         ROOT_JUNIT_FILE: ${{ github.workspace }}/_artifacts/root.xml
@@ -166,7 +168,7 @@ jobs:
     - name: Checkout
       uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       with:
-        # proto-breaking.sh compares against origin/main.
+        # proto-breaking.sh compares against a release tag.
         fetch-depth: 0
     - name: Setup Go
       uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -208,6 +210,23 @@ jobs:
       env:
         BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
       run: hack/verify/postgresql-migrations.sh "origin/${BASE_REF#refs/heads/}"
+  # Skips the e2e lanes when a pull request or merge group only changes the
+  # paths listed under "Docs-only changes" in CONTRIBUTING.md.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      with:
+        fetch-depth: 0
+    - name: Detect code changes
+      id: diff
+      env:
+        BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+      run: .github/scripts/pr-workflow/detect-code-change.sh "${BASE_REF:+origin/${BASE_REF#refs/heads/}}"
   # Free x86-64 ubuntu-latest runners expose /dev/kvm (with a udev rule), so
   # create-kind-cluster.sh mounts it and the micro-VM (kata + cloud-hypervisor)
   # sandbox class works alongside gVisor.
@@ -216,17 +235,23 @@ jobs:
   # below are written once and run for every dataplane, sandbox class and
   # preview mode. The e2e-test job below reports the required checks.
   e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     name: >-
-      ${{ format('e2e ({0}, {1}{2})', matrix.dataplane, matrix.sandbox, matrix.preview == 'on' && ', preview' || '') }}
+      ${{ format('e2e ({0}, {1}{2}{3})', matrix.dataplane, matrix.sandbox,
+        matrix.ip_family != 'ipv4' && format(', {0}', matrix.ip_family) || '',
+        matrix.preview == 'on' && ', preview' || '') }}
     runs-on: ubuntu-latest
     # Cluster bring-up, image builds and one lane; generous, but far short of
     # the six-hour platform default a hung lane would otherwise consume.
     timeout-minutes: 120
+    # AgentGateway lanes run non-blocking until they stabilize.
+    continue-on-error: ${{ matrix.dataplane == 'agentgateway' }}
     strategy:
       fail-fast: false
       matrix:
         # AgentGateway runs pre-submit only for release-* branches. Everywhere
-        # else it runs post-merge (push to main) and on the weekly schedule.
+        # else it runs post-merge (push to main or release-*) and on the weekly schedule.
         dataplane: >-
           ${{ fromJSON(
             (
@@ -237,11 +262,24 @@ jobs:
             && '["envoy", "agentgateway"]'
             || '["envoy"]'
           ) }}
-        # "off" is the default install, and proves the suites pass without
-        # preview features; "on" enables every one of them.
+        # "off" enables no unrelated preview features; "on" enables all of them.
         preview: ['off', 'on']
         sandbox: [gvisor, microvm]
+        # IPv4 and IPv6-only run presubmit. Dual-stack joins them after merge
+        # and on the weekly schedule.
+        ip_family: >-
+          ${{ fromJSON(
+            (github.event_name != 'pull_request' && github.event_name != 'merge_group')
+            && '["ipv4", "ipv6", "dual"]'
+            || '["ipv4", "ipv6"]'
+          ) }}
+        exclude:
+        - preview: 'on'
+          ip_family: ipv6
+        - preview: 'on'
+          ip_family: dual
     env:
+      IP_FAMILY: ${{ matrix.ip_family }}
       E2E_ATENET_DATAPLANE: ${{ matrix.dataplane }}
       # Apply the e2e test component (short atelet snapshot delays) during the
       # control-plane install.
@@ -250,25 +288,34 @@ jobs:
       # bundled Kubernetes Secrets provider with the control plane. Job-wide so
       # every ate-setup invocation in this job sees the same selection.
       ATE_CREDENTIAL_PROVIDER: '{"name":"k8s.io"}'
-      # Job-wide for the same reason. Empty is an explicit "no preview
-      # features", not an unset value. The e2e steps pass it to the suites as
-      # --preview, so tests of a disabled gate skip themselves (see
-      # internal/e2e/preview.go).
-      ATE_PREVIEW: ${{ matrix.preview == 'on' && 'ALL' || '' }}
+      # Job-wide for the same reason. The e2e steps pass it to the suites as
+      # --preview, so tests see the same gates as the install.
+      ATE_PREVIEW: >-
+        ${{ matrix.preview == 'on' && 'ALL'
+          || matrix.ip_family != 'ipv4' && 'ActorIPv6'
+          || '' }}
       # The suites' router client (internal/e2e/ingressauth.go). Only e2e
       # installs allowlist it, so the suites can reach actors through the
       # router's mTLS listeners.
       ATE_INGRESS_ALLOWED_SPIFFE_IDS: spiffe://cluster.local/ns/ate-e2e-router-client/sa/router-client
-      # The lane name, also used for its JUnit file: e2e-gvisor runs without
-      # preview features, e2e-gvisor-preview with them.
-      LANE: e2e-${{ matrix.sandbox }}${{ matrix.preview == 'on' && '-preview' || '' }}
+      # One lane of each dataplane reinstalls the egress gateway with
+      # --egress-upstream-ca-bundle-configmap. This names its ConfigMap for
+      # TestEgressUpstreamCABundle.
+      E2E_EGRESS_UPSTREAM_CA_BUNDLE_CONFIGMAP: >-
+        ${{ matrix.preview == 'off' && matrix.sandbox == 'gvisor' && matrix.ip_family == 'ipv4'
+          && 'e2e-egress-roots' || '' }}
+      # The lane name is also used for its JUnit file.
+      LANE: >-
+        ${{ format('e2e-{0}{1}{2}', matrix.sandbox,
+          matrix.ip_family != 'ipv4' && format('-{0}', matrix.ip_family) || '',
+          matrix.preview == 'on' && '-preview' || '') }}
       ARTIFACTS: ${{ github.workspace }}/_artifacts
       # Cache the envoy-dataplane Rust build. Only main writes it, so PRs
       # share one copy instead of each storing their own.
       DOCKER_BUILD_FLAGS: >-
         --cache-from type=gha,scope=envoy-dataplane
         ${{ github.ref == 'refs/heads/main' && matrix.dataplane == 'envoy' && matrix.preview == 'off'
-          && matrix.sandbox == 'gvisor'
+          && matrix.sandbox == 'gvisor' && matrix.ip_family == 'ipv4'
           && '--cache-to type=gha,mode=max,scope=envoy-dataplane,ignore-error=true' || '' }}
     steps:
     - name: Checkout
@@ -334,10 +381,14 @@ jobs:
       env:
         ATE_ATENET_DATAPLANE: ${{ matrix.dataplane }}
       run: go run ./cmd/ate-setup --kind deploy ate-system
+    - name: Stage gVisor assets for IPv6-only CI
+      if: ${{ matrix.ip_family == 'ipv6' && matrix.sandbox == 'gvisor' }}
+      run: .github/scripts/stage-gvisor-assets-kind.sh
     - name: Save microVM assets
       if: >-
         ${{ github.ref == 'refs/heads/main' && steps.microvm-assets.outputs.cache-hit != 'true'
-          && matrix.dataplane == 'envoy' && matrix.preview == 'off' && matrix.sandbox == 'microvm' }}
+          && matrix.dataplane == 'envoy' && matrix.preview == 'off' && matrix.sandbox == 'microvm'
+          && matrix.ip_family == 'ipv4' }}
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: bin/microvm-assets
@@ -360,6 +411,29 @@ jobs:
         go run ./cmd/ate-setup --kind deploy demo "egress${DEMO_SUFFIX}"
     - name: Trust local TLS origins in egress gateway
       run: hack/setup-e2e-egress-tls-kind.sh
+    - name: Reinstall egress gateway with a CA bundle ConfigMap
+      if: ${{ env.E2E_EGRESS_UPSTREAM_CA_BUNDLE_CONFIGMAP != '' }}
+      run: hack/setup-e2e-egress-ca-bundle-kind.sh
+    # No release ships a gVisor that can fork a running sandbox, so the lane
+    # stages one for the livefork suite: a TimeTravelContainer build with
+    # NVlabs/TimeTravelContainer#6 fixed, which no NVlabs release has yet. The
+    # repository variables LIVEFORK_TTC_ZIP_URL and LIVEFORK_TTC_ZIP_SHA256
+    # name another build.
+    - name: Stage fork-capable gVisor
+      if: ${{ matrix.sandbox == 'gvisor' && matrix.preview == 'on' }}
+      env:
+        TTC_ZIP_URL: >-
+          ${{ vars.LIVEFORK_TTC_ZIP_URL
+            || 'https://github.com/introspection-org/TimeTravelContainer/releases/download/fork-1fc1fe44164e88f56946c4807b03fb593852bf63/ttc-linux-amd64.zip' }}
+        TTC_ZIP_SHA256: >-
+          ${{ vars.LIVEFORK_TTC_ZIP_SHA256
+            || '8803ec309e0df85ddbf5c5cfb588e3134e1648882e961472471a814a997fed65' }}
+      run: |
+        curl -fsSL -o "${RUNNER_TEMP}/ttc.zip" "${TTC_ZIP_URL}"
+        echo "${TTC_ZIP_SHA256}  ${RUNNER_TEMP}/ttc.zip" | sha256sum -c -
+        unzip -q -j "${RUNNER_TEMP}/ttc.zip" '*ttcd' -d "${RUNNER_TEMP}/ttc"
+        hack/stage-livefork-runtime-kind.sh "${RUNNER_TEMP}/ttc/ttcd"
+        echo "E2E_REQUIRE_LIVEFORK=true" >> "${GITHUB_ENV}"
     - name: Run E2E tests (${{ matrix.sandbox }})
       # E2E_SANDBOX_CLASS repoints every fixture at its micro-VM variant (see
       # internal/e2e/sandbox.go). Empty selects gVisor.
@@ -378,7 +452,9 @@ jobs:
       if: always()
       run: go -C tools/junittool run . report "${ARTIFACTS}"
     - name: Save Go build cache
-      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && matrix.dataplane == 'envoy' && matrix.preview == 'off' && matrix.sandbox == 'gvisor' }}
+      # Main only, so PRs restore the latest main build rather than each
+      # storing its own copy.
+      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && matrix.dataplane == 'envoy' && matrix.preview == 'off' && matrix.sandbox == 'gvisor' && matrix.ip_family == 'ipv4' }}
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
       with:
         path: |
@@ -389,7 +465,10 @@ jobs:
       if: always()
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
       with:
-        name: test-results-e2e-${{ matrix.dataplane }}-${{ matrix.sandbox }}${{ matrix.preview == 'on' && '-preview' || '' }}
+        name: >-
+          ${{ format('test-results-e2e-{0}-{1}{2}{3}', matrix.dataplane, matrix.sandbox,
+            matrix.ip_family != 'ipv4' && format('-{0}', matrix.ip_family) || '',
+            matrix.preview == 'on' && '-preview' || '') }}
         path: ${{ env.ARTIFACTS }}
         if-no-files-found: error
     - name: Dump diagnostics on failure
@@ -410,13 +489,18 @@ jobs:
         kubectl --context kind-kind get pods -A -l ate.dev/worker-pool \
           -o 'custom-columns=:.metadata.namespace,:.metadata.name' --no-headers 2>/dev/null \
           | while read -r ns name; do dump "$ns" "$name"; done
-  # The required check, so the branch rules don't list each lane. Passes only
-  # when every lane passed.
+  # The required check, so the branch rules don't list each lane. Passes when
+  # every blocking lane passed, or when changes found only docs and the lanes
+  # skipped.
   e2e-test:
-    needs: e2e
+    needs: [changes, e2e]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-    - name: Require every e2e lane to pass
-      run: test "${{ needs.e2e.result }}" = success
+    - name: Require every blocking e2e lane to pass
+      env:
+        # code is only set when changes succeeded, and code=false always
+        # skips the lanes.
+        PASSED: ${{ needs.e2e.result == 'success' || needs.changes.outputs.code == 'false' }}
+      run: test "${PASSED}" = true

@@ -37,9 +37,9 @@ import (
 type hostedActor struct {
 	// Attribution is available during boot.
 	attribution resources.ActorAttribution
-	// executionUID identifies this run or restore. Immutable after admission.
-	executionUID string
-	network      *actornet.SandboxSession
+	// activationUID identifies this run or restore. Immutable after admission.
+	activationUID string
+	network       *actornet.SandboxSession
 	// Set once the containers exist.
 	session *workloadSession
 	// usage is this activation's epoch, CPU baseline, and latest sample.
@@ -60,16 +60,26 @@ type hostedActor struct {
 	memoryBytes int64
 	// memory kills the sandbox once it is stuck at its memory.high.
 	memory cgroup.MemoryGuard
+	// forkable is set when the sandbox is created so that the runtime can
+	// fork it. Every runsc command on it then carries the same flags.
+	// Guarded by actorsMu.
+	forkable bool
+	// liveFork is set for a forkable sandbox once its containers exist.
+	// Guarded by actorsMu.
+	liveFork *liveForkSandbox
 }
 
 // admitActor reserves capacity before network setup. An actor that is already
 // hosted keeps its slot; its old network is returned for the caller to close.
-func (s *AteWorkerService) admitActor(attribution resources.ActorAttribution, executionUID string, memoryBytes int64) (*hostedActor, *actornet.SandboxSession, error) {
+func (s *AteWorkerService) admitActor(attribution resources.ActorAttribution, activationUID string, memoryBytes int64) (*hostedActor, *actornet.SandboxSession, error) {
 	s.actorsMu.Lock()
 	defer s.actorsMu.Unlock()
 	var stale *actornet.SandboxSession
 	if old, ok := s.actors[attribution.UID]; ok {
 		stale = old.network
+		if old.liveFork != nil {
+			old.liveFork.stop()
+		}
 		old.cancel()
 		// the old activation's sandbox exiting from here on is not a crash
 		old.stopping.Store(true)
@@ -83,17 +93,18 @@ func (s *AteWorkerService) admitActor(attribution resources.ActorAttribution, ex
 	// The sandbox cgroup is new with every activation, so its counters start
 	// at zero.
 	ctx, cancel := context.WithCancel(context.Background())
-	hosted := &hostedActor{attribution: attribution, executionUID: executionUID, usage: workerstats.NewActivation(time.Now(), false), ctx: ctx, cancel: cancel, memoryBytes: memoryBytes}
+	hosted := &hostedActor{attribution: attribution, activationUID: activationUID, usage: workerstats.NewActivation(time.Now(), false), ctx: ctx, cancel: cancel, memoryBytes: memoryBytes}
 	s.actors[attribution.UID] = hosted
+	s.procs.resize(len(s.actors))
 	return hosted, stale, nil
 }
 
 // hostActor sets up the actor's network, replacing any stale one. memoryBytes
 // is what the actor books.
-func (s *AteWorkerService) hostActor(ctx context.Context, attribution resources.ActorAttribution, executionUID string, actorDirs *ateworkerpb.ActorDirs, memoryBytes int64) (*hostedActor, error) {
+func (s *AteWorkerService) hostActor(ctx context.Context, attribution resources.ActorAttribution, activationUID string, actorDirs *ateworkerpb.ActorDirs, memoryBytes int64) (*hostedActor, error) {
 	uid := attribution.UID
 
-	hosted, stale, err := s.admitActor(attribution, executionUID, memoryBytes)
+	hosted, stale, err := s.admitActor(attribution, activationUID, memoryBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +113,7 @@ func (s *AteWorkerService) hostActor(ctx context.Context, attribution resources.
 		hosted.cancel()
 		s.actorsMu.Lock()
 		delete(s.actors, uid)
+		s.procs.resize(len(s.actors))
 		s.actorsMu.Unlock()
 	}
 	if stale != nil {
@@ -116,6 +128,7 @@ func (s *AteWorkerService) hostActor(ctx context.Context, attribution resources.
 		Veth:       true,
 		EgressPort: s.tunnel.EgressPort,
 		DNSPolicy:  s.tunnel.ActorEgressPolicy(attribution),
+		Families:   s.families,
 	}, s.tunnel.Egress, s.tunnel.DNSRelay)
 	if err != nil {
 		evict()
@@ -133,6 +146,7 @@ func (s *AteWorkerService) unhostActor(ctx context.Context, actorUID string) err
 	s.actorsMu.Lock()
 	hosted, ok := s.actors[actorUID]
 	delete(s.actors, actorUID)
+	s.procs.resize(len(s.actors))
 	if ok {
 		// Retain capacity until network cleanup completes.
 		s.draining++
@@ -152,6 +166,10 @@ func (s *AteWorkerService) unhostActor(ctx context.Context, actorUID string) err
 	if hosted.sandbox != nil {
 		hosted.sandbox.Close()
 		hosted.sandbox = nil
+	}
+	if hosted.liveFork != nil {
+		hosted.liveFork.stop()
+		hosted.liveFork = nil
 	}
 	s.actorsMu.Unlock()
 	if hosted.network == nil {
@@ -221,12 +239,16 @@ func (s *AteWorkerService) sandboxDialer(actorUID string) ingress.DialFunc {
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		s.actorsMu.RLock()
 		var session *actornet.SandboxSession
+		var liveFork *liveForkSandbox
 		if hosted := s.actors[actorUID]; hosted != nil {
-			session = hosted.network
+			session, liveFork = hosted.network, hosted.liveFork
 		}
 		s.actorsMu.RUnlock()
 		if session == nil {
 			return nil, fmt.Errorf("actor %s is not hosted here", actorUID)
+		}
+		if liveFork != nil {
+			return liveFork.dial(ctx, network, address)
 		}
 		return session.Dialer()(ctx, network, address)
 	}

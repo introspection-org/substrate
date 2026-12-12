@@ -74,10 +74,13 @@ func durableSnapshotFiles(snapshotFiles []string) []string {
 //   - ROOTFS and MEMORY require `<checkpointDir>/rootfs/fscheckpoint.pb`.
 //   - Every fidelity uses `<checkpointDir>/fs` when
 //     `<checkpointDir>/fs/fscheckpoint.pb` exists.
-func fsRestoreArgs(checkpointDir string, fidelity ateworkerpb.SnapshotFidelity) ([]string, error) {
+//
+// A sandbox the runtime can fork (liveFork) has no rootfs bundle: its rootfs
+// writes are in the sandbox's memory, and so in the MEMORY checkpoint itself.
+func fsRestoreArgs(checkpointDir string, fidelity ateworkerpb.SnapshotFidelity, liveFork bool) ([]string, error) {
 	var subdirs []string
-	if fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS ||
-		fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY {
+	if !liveFork && (fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS ||
+		fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY) {
 		subdirs = append(subdirs, resources.RootfsCheckpointSubdir)
 	}
 	subdirs = append(subdirs, resources.FSCheckpointSubdir)
@@ -107,9 +110,9 @@ func fsRestoreArgs(checkpointDir string, fidelity ateworkerpb.SnapshotFidelity) 
 // an entry. VOLUMES restores only durable-dir volumes, so only a container
 // that owns the master mount of at least one volume (the first container to
 // mount it) has one.
-func fsRestoreContainers(fidelity ateworkerpb.SnapshotFidelity, containers []*ateworkerpb.Container) []string {
-	if fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS ||
-		fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY {
+func fsRestoreContainers(fidelity ateworkerpb.SnapshotFidelity, containers []*ateworkerpb.Container, liveFork bool) []string {
+	if !liveFork && (fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS ||
+		fidelity == ateworkerpb.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY) {
 		out := make([]string, 0, len(containers))
 		for _, c := range containers {
 			out = append(out, c.GetName())

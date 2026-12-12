@@ -103,6 +103,57 @@ service Worker {
   // TerminateWorkload stops and deletes container workloads and cleans up
   // network and bundle overlays on the worker.
   rpc TerminateWorkload(TerminateWorkloadRequest) returns (TerminateWorkloadResponse) {}
+
+  // ForkWorkload forks a branch from the main branch of a running actor's
+  // sandbox. The sandbox must have been run or restored with live_fork.
+  rpc ForkWorkload(ForkWorkloadRequest) returns (ForkWorkloadResponse) {}
+
+  // DeleteWorkloadBranch destroys a branch that ForkWorkload made.
+  rpc DeleteWorkloadBranch(DeleteWorkloadBranchRequest) returns (DeleteWorkloadBranchResponse) {}
+
+  // ListWorkloadBranches lists the branches ForkWorkload made of an actor's
+  // sandbox that still exist, whatever they were forked from.
+  rpc ListWorkloadBranches(ListWorkloadBranchesRequest) returns (ListWorkloadBranchesResponse) {}
+}
+
+message ForkWorkloadRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+  // The new branch's name, unique among the actor's branches.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+  // The branch to fork. Empty is the sandbox's main branch.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string source_branch = 3;
+}
+
+message ForkWorkloadResponse {}
+
+message DeleteWorkloadBranchRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+  // +k8s:required
+  // +k8s:format=k8s-short-name
+  string branch = 2;
+}
+
+message DeleteWorkloadBranchResponse {}
+
+message ListWorkloadBranchesRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+}
+
+message ListWorkloadBranchesResponse {
+  // The branches' names, sorted. Empty for a sandbox that cannot be forked.
+  repeated string branches = 1;
 }
 
 // ActorDirs is the set of per-actor directories atelet prepares on the volume
@@ -251,7 +302,13 @@ message RunWorkloadRequest {
   //
   // +k8s:optional
   // +k8s:format=k8s-uuid
-  string execution_uid = 13;
+  string activation_uid = 13;
+
+  // Run the sandbox so that the runtime can fork it. Only for a gVisor
+  // runtime that can; see SandboxVersionConfig.liveFork.
+  //
+  // +k8s:optional
+  bool live_fork = 14;
 }
 
 // EgressGateway configures tunneled egress for one actor activation.
@@ -357,8 +414,9 @@ message ContainerSpec {
   // +k8s:optional
   ResourceRequirements resources = 4;
 
-  // user is the process identity, the image's USER resolved against its
-  // /etc/passwd and /etc/group. Unset is root.
+  // user is the process identity, the image's USER and the template's
+  // security_context resolved against the image's /etc/passwd and /etc/group.
+  // Unset is root.
   ProcessUser user = 5;
 
   // cwd is the process working directory, the image's WORKDIR. Empty is "/".
@@ -511,6 +569,16 @@ message CheckpointWorkloadResponse {
   // data_snapshot_files is the subset of snapshot_files that restores the
   // actor at VOLUMES fidelity on its own. Empty when the capture holds no durable data.
   repeated string data_snapshot_files = 2;
+
+  // Capabilities required to restore the written snapshot.
+  SnapshotCapabilities capabilities = 3;
+}
+
+// SnapshotCapabilities declares opaque internal capability tokens required to
+// restore a snapshot.
+message SnapshotCapabilities {
+  // Set of opaque capability tokens required by the snapshot's data or format.
+  repeated string required = 1;
 }
 
 message RestoreWorkloadRequest {
@@ -582,7 +650,13 @@ message RestoreWorkloadRequest {
   //
   // +k8s:optional
   // +k8s:format=k8s-uuid
-  string execution_uid = 15;
+  string activation_uid = 15;
+
+  // As RunWorkloadRequest.live_fork. It must match what the snapshot was taken
+  // with.
+  //
+  // +k8s:optional
+  bool live_fork = 16;
 }
 
 message RestoreWorkloadResponse {

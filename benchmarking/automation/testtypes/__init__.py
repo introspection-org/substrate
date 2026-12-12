@@ -19,10 +19,19 @@ Each module implements the TestType hooks, called in lifecycle order:
   validate(test)        preflight, before any cluster work. Raises
                         ValueError on a malformed entry; may normalize it
                         (nighthawk-ingress requires workerCount).
+  check_workloads(test) after the checkout, before any cluster work, for
+                        every test: raises ValueError if the test's
+                        workloads can't be resolved from the checkout.
   build_image(commit)   builds + pushes the runner image; called lazily,
                         once per (target cluster, type).
-  pre_test(test)        after deploy_substrate, before deploy_workloads —
-                        the type's chance to shape the cluster.
+  pre_test(test)        after deploy_substrate, before workloads: the
+                        type's chance to shape the cluster.
+  workloads(test)       installs the workloads the test needs (see
+                        workloads/) and waits until they are ready. locust
+                        and nighthawk-ingress set up the test's workers first.
+  uninstall_workloads(test)
+                        after the test, even a failed one: uninstalls
+                        what workloads(test) installed.
   job_tmpl(manifests_dir)
                         path of the type's own Job template.
   job_subs(test)        the type's ${...} substitutions for it. The test
@@ -30,15 +39,12 @@ Each module implements the TestType hooks, called in lifecycle order:
                         orchestrator renders the template, submits the
                         Job, waits, tails logs, deletes it.
 
-  teardown_workloads()  cleans up type-specific workloads. The sweep
-                        before each test calls it for every type.
-
-  USES_SHARED_WORKLOADS
-                        True when the type uses benchmarking/workloads
-                        (deploy_workloads runs and the shared delete runs
-                        at teardown). A type with False deploys its own
-                        workloads in pre_test and deletes them in
-                        teardown_workloads().
+  teardown_workloads()  cleans up what the type itself sets up: locust and
+                        nighthawk-ingress remove their workers, and
+                        nighthawk-egress deletes its own workloads. Runs
+                        after each test, after uninstall_workloads and any
+                        retry sweep, and for every type in the sweep before
+                        each test.
 
 Adding a test type = one new module here + one entry in TYPES.
 """
@@ -52,11 +58,13 @@ from testtypes import nighthawk_ingress
 
 class TestType(Protocol):
     TEST_TYPE: str
-    USES_SHARED_WORKLOADS: bool
 
     def validate(self, test: dict[str, Any]) -> None: ...
+    def check_workloads(self, test: dict[str, Any]) -> None: ...
     def build_image(self, commit: str) -> str: ...
     def pre_test(self, test: dict[str, Any]) -> None: ...
+    def workloads(self, test: dict[str, Any]) -> None: ...
+    def uninstall_workloads(self, test: dict[str, Any]) -> None: ...
     def job_tmpl(self, manifests_dir: str) -> str: ...
     def job_subs(self, test: dict[str, Any]) -> dict[str, Any]: ...
     def teardown_workloads(self) -> None: ...
@@ -75,11 +83,13 @@ TYPES: dict[str, TestType] = {
 for _name, _mod in TYPES.items():
     for _hook in (
         "validate",
+        "check_workloads",
         "build_image",
         "pre_test",
+        "workloads",
+        "uninstall_workloads",
         "job_tmpl",
         "job_subs",
         "teardown_workloads",
-        "USES_SHARED_WORKLOADS",
     ):
         assert hasattr(_mod, _hook), f"test type {_name!r} missing hook {_hook!r}"

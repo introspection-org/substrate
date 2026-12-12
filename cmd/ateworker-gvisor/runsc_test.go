@@ -257,6 +257,36 @@ func TestBuildArgsEnableCoreTags(t *testing.T) {
 	}
 }
 
+// The flags go on every command: a container takes its configuration from the
+// command that starts it.
+func TestBuildArgsLiveFork(t *testing.T) {
+	r := &runsc{
+		path:      "/usr/bin/runsc",
+		actorUID:  "test-actor-123",
+		actorDirs: testActorDirs,
+		flags:     mustFlagStore(t),
+		liveFork:  true,
+	}
+
+	for _, command := range []string{"create", "start", "restore", "checkpoint", "kill", "wait", "delete"} {
+		got := r.buildArgs(command, "my-container")
+		i := slices.Index(got, command)
+		if i < 0 {
+			t.Fatalf("buildArgs(%q) = %v, has no %q", command, got, command)
+		}
+		for _, flag := range liveForkFlags {
+			if !slices.Contains(got[:i], flag) {
+				t.Errorf("buildArgs(%q) = %v, want %q before the command", command, got, flag)
+			}
+		}
+	}
+
+	r.liveFork = false
+	if got := r.buildArgs("start", "my-container"); slices.Contains(got, "--network=ttc") {
+		t.Errorf("buildArgs without liveFork = %v, want no live fork flags", got)
+	}
+}
+
 func TestCheckpointArgs(t *testing.T) {
 	r := &runsc{
 		path:      "/usr/bin/runsc",

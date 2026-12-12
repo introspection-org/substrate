@@ -25,6 +25,7 @@ import (
 	"go.ate.dev/substrate/api/ateapi/v1"
 	"go.ate.dev/substrate/cmd/ateapi/internal/apivalidation"
 	"go.ate.dev/substrate/cmd/ateapi/internal/ateletauth"
+	"go.ate.dev/substrate/cmd/ateapi/internal/capabilities"
 	"go.ate.dev/substrate/cmd/ateapi/internal/store"
 	"go.ate.dev/substrate/internal/apierror"
 	"go.ate.dev/substrate/internal/hardware"
@@ -39,7 +40,7 @@ func (s *Server) AcquireWorkerEpoch(ctx context.Context, req *ateapi.AcquireWork
 	if err != nil {
 		return nil, err
 	}
-	if errs := apivalidation.ValidateAcquireWorkerEpochRequest(ctx, req); len(errs) > 0 {
+	if errs := apivalidation.ValidateAcquireWorkerEpochRequest(ctx, s.gates, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
 	name := req.GetWorker().GetName()
@@ -72,7 +73,7 @@ func (s *Server) RegisterWorker(ctx context.Context, req *ateapi.RegisterWorkerR
 	if err != nil {
 		return nil, err
 	}
-	if errs := apivalidation.ValidateRegisterWorkerRequest(ctx, req); len(errs) > 0 {
+	if errs := apivalidation.ValidateRegisterWorkerRequest(ctx, s.gates, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
 	name := req.GetWorker().GetName()
@@ -131,7 +132,7 @@ func (s *Server) SetWorkerSandboxRuntimes(ctx context.Context, req *ateapi.SetWo
 	if err != nil {
 		return nil, err
 	}
-	if errs := apivalidation.ValidateSetWorkerSandboxRuntimesRequest(ctx, req); len(errs) > 0 {
+	if errs := apivalidation.ValidateSetWorkerSandboxRuntimesRequest(ctx, s.gates, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
 	classes := req.GetSandboxClasses()
@@ -141,6 +142,7 @@ func (s *Server) SetWorkerSandboxRuntimes(ctx context.Context, req *ateapi.SetWo
 		for _, rt := range c.GetRestorableRuntimes() {
 			sortAttributes(rt.GetVersion())
 		}
+		normalizeCapabilities(c)
 	}
 
 	worker, err := s.workerOnCallerNode(ctx, name, caller)
@@ -245,4 +247,19 @@ func sortAttributes(compat *ateapi.VersionedSandboxCompat) {
 	slices.SortFunc(compat.GetAttributes(), func(a, b *ateapi.AttributeEntry) int {
 		return cmp.Compare(a.GetKey(), b.GetKey())
 	})
+}
+
+// normalizeCapabilities sorts a sandbox class's declared capability tokens
+// and collapses an empty submessage to nil so reordered or empty reports match
+// stored state without writing.
+func normalizeCapabilities(c *ateapi.WorkerSandboxClass) {
+	if c == nil || c.DeclaredCapabilities == nil {
+		return
+	}
+	supported := capabilities.Normalize(c.DeclaredCapabilities.GetSupported())
+	if len(supported) == 0 {
+		c.DeclaredCapabilities = nil
+		return
+	}
+	c.DeclaredCapabilities.Supported = supported
 }

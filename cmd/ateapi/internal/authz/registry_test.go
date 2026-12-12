@@ -189,6 +189,18 @@ func TestDefaultRPCPermissions(t *testing.T) {
 			req:        &ateapi.RevertActorRequest{Actor: actorRef},
 			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
 		},
+		{
+			name:       "ForkActor",
+			fullMethod: ateapi.Control_ForkActor_FullMethodName,
+			req:        &ateapi.ForkActorRequest{Actor: actorRef, Branch: "b0"},
+			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
+		},
+		{
+			name:       "DiscardActorBranch",
+			fullMethod: ateapi.Control_DiscardActorBranch_FullMethodName,
+			req:        &ateapi.DiscardActorBranchRequest{Actor: actorRef, Branch: "b0"},
+			want:       []check{{RelationCanRevert, "actor:team-a/runner"}},
+		},
 
 		// Actor egress policies.
 		{
@@ -274,12 +286,122 @@ func TestDefaultRPCPermissions(t *testing.T) {
 			want:       []check{{RelationCanListActorAssignments, "worker:w-1"}},
 		},
 
+		// CSI drivers.
+		{
+			name:       "CreateCsiDriver",
+			fullMethod: ateapi.Control_CreateCsiDriver_FullMethodName,
+			req:        &ateapi.CreateCsiDriverRequest{},
+			want:       []check{{relation: RelationCanCreateCSIDriver, object: GlobalRootObject}},
+		},
+		{
+			name:       "ListCsiDrivers",
+			fullMethod: ateapi.Control_ListCsiDrivers_FullMethodName,
+			req:        &ateapi.ListCsiDriversRequest{},
+			want:       []check{{relation: RelationCanListCSIDrivers, object: GlobalRootObject}},
+		},
+		{
+			name:       "GetCsiDriver",
+			fullMethod: ateapi.Control_GetCsiDriver_FullMethodName,
+			req:        &ateapi.GetCsiDriverRequest{CsiDriver: &ateapi.ObjectRef{Name: "csi-nfs"}},
+			want:       []check{{relation: RelationCanGet, object: "csi_driver:csi-nfs"}},
+		},
+		{
+			name:       "UpdateCsiDriver",
+			fullMethod: ateapi.Control_UpdateCsiDriver_FullMethodName,
+			req: &ateapi.UpdateCsiDriverRequest{CsiDriver: &ateapi.CsiDriver{
+				Metadata: &ateapi.ResourceMetadata{Name: "csi-nfs"},
+			}},
+			want: []check{{relation: RelationCanUpdate, object: "csi_driver:csi-nfs"}},
+		},
+		{
+			name:       "DeleteCsiDriver",
+			fullMethod: ateapi.Control_DeleteCsiDriver_FullMethodName,
+			req:        &ateapi.DeleteCsiDriverRequest{CsiDriver: &ateapi.ObjectRef{Name: "csi-nfs"}},
+			want:       []check{{relation: RelationCanDelete, object: "csi_driver:csi-nfs"}},
+		},
+
+		// External volume classes.
+		{
+			name:       "CreateExternalVolumeClass",
+			fullMethod: ateapi.Control_CreateExternalVolumeClass_FullMethodName,
+			req:        &ateapi.CreateExternalVolumeClassRequest{},
+			want:       []check{{RelationCanCreateExternalVolumeClass, GlobalRootObject}},
+		},
+		{
+			name:       "ListExternalVolumeClasses",
+			fullMethod: ateapi.Control_ListExternalVolumeClasses_FullMethodName,
+			req:        &ateapi.ListExternalVolumeClassesRequest{},
+			want:       []check{{RelationCanListExternalVolumeClasses, GlobalRootObject}},
+		},
+		{
+			name:       "GetExternalVolumeClass",
+			fullMethod: ateapi.Control_GetExternalVolumeClass_FullMethodName,
+			req:        &ateapi.GetExternalVolumeClassRequest{ExternalVolumeClass: &ateapi.ObjectRef{Name: "nfs-gold"}},
+			want:       []check{{RelationCanGet, "external_volume_class:nfs-gold"}},
+		},
+		{
+			name:       "DeleteExternalVolumeClass",
+			fullMethod: ateapi.Control_DeleteExternalVolumeClass_FullMethodName,
+			req:        &ateapi.DeleteExternalVolumeClassRequest{ExternalVolumeClass: &ateapi.ObjectRef{Name: "nfs-gold"}},
+			want:       []check{{RelationCanDelete, "external_volume_class:nfs-gold"}},
+		},
+
 		// Actor identity credentials.
 		{
 			name:       "MintActorJWT",
 			fullMethod: ateapi.Control_MintActorJwt_FullMethodName,
 			req:        &ateapi.MintActorJwtRequest{Actor: actorRef},
 			want:       []check{{RelationCanMintActorJWT, "actor:team-a/runner"}},
+		},
+		{
+			name:       "MintActorCertificate",
+			fullMethod: ateapi.Control_MintActorCertificate_FullMethodName,
+			req:        &ateapi.MintActorCertificateRequest{Actor: actorRef},
+			want:       []check{{RelationCanMintActorCertificate, "actor:team-a/runner"}},
+		},
+
+		// External volumes.
+		{
+			name:       "GetExternalVolume",
+			fullMethod: ateapi.Control_GetExternalVolume_FullMethodName,
+			req:        &ateapi.GetExternalVolumeRequest{ExternalVolume: &ateapi.ObjectRef{Atespace: "team-a", Name: "ctx"}},
+			want:       []check{{RelationCanGet, "external_volume:team-a/ctx"}},
+		},
+		{
+			name:       "ListExternalVolumes across all atespaces",
+			fullMethod: ateapi.Control_ListExternalVolumes_FullMethodName,
+			req:        &ateapi.ListExternalVolumesRequest{},
+			want:       []check{{RelationCanListExternalVolumes, GlobalRootObject}},
+		},
+		{
+			name:       "ListUsableExternalVolumes",
+			fullMethod: ateapi.Control_ListUsableExternalVolumes_FullMethodName,
+			req:        &ateapi.ListUsableExternalVolumesRequest{Atespace: &ateapi.ObjectRef{Name: "team-b"}},
+			want:       []check{{RelationCanListUsableExternalVolumes, "atespace:team-b"}},
+		},
+		{
+			name:       "GetExternalVolumeReferencePolicy",
+			fullMethod: ateapi.Control_GetExternalVolumeReferencePolicy_FullMethodName,
+			req:        &ateapi.GetExternalVolumeReferencePolicyRequest{ExternalVolume: &ateapi.ObjectRef{Atespace: "team-a", Name: "ctx"}},
+			want:       []check{{RelationCanGetReferencePolicy, "external_volume:team-a/ctx"}},
+		},
+		{
+			name:       "CreateExternalVolumeReferencePolicy",
+			fullMethod: ateapi.Control_CreateExternalVolumeReferencePolicy_FullMethodName,
+			req:        &ateapi.CreateExternalVolumeReferencePolicyRequest{ExternalVolume: &ateapi.ObjectRef{Atespace: "team-a", Name: "ctx"}},
+			want:       []check{{RelationCanCreateReferencePolicy, "external_volume:team-a/ctx"}},
+		},
+		{
+			name:       "UpdateExternalVolumeReferencePolicy",
+			fullMethod: ateapi.Control_UpdateExternalVolumeReferencePolicy_FullMethodName,
+			req:        &ateapi.UpdateExternalVolumeReferencePolicyRequest{ExternalVolume: &ateapi.ObjectRef{Atespace: "team-a", Name: "ctx"}},
+			want:       []check{{RelationCanUpdateReferencePolicy, "external_volume:team-a/ctx"}},
+		},
+		{
+			name:       "DeleteExternalVolumeReferencePolicy",
+			fullMethod: ateapi.Control_DeleteExternalVolumeReferencePolicy_FullMethodName,
+			req:        &ateapi.DeleteExternalVolumeReferencePolicyRequest{ExternalVolume: &ateapi.ObjectRef{Atespace: "team-a", Name: "ctx"}},
+			want:       []check{{RelationCanDeleteReferencePolicy, "external_volume:team-a/ctx"}},
 		},
 
 		// Tags.
@@ -592,10 +714,54 @@ func TestDefaultRPCPermissions_MalformedIdentifierFailsClosed(t *testing.T) {
 			wantField:  "worker.name",
 		},
 		{
+			name:       "GetCsiDriver without a driver",
+			fullMethod: ateapi.Control_GetCsiDriver_FullMethodName,
+			req:        &ateapi.GetCsiDriverRequest{},
+			wantField:  "csi_driver.name",
+		},
+		{
+			name:       "UpdateCsiDriver without metadata",
+			fullMethod: ateapi.Control_UpdateCsiDriver_FullMethodName,
+			req:        &ateapi.UpdateCsiDriverRequest{CsiDriver: &ateapi.CsiDriver{}},
+			wantField:  "csi_driver.metadata.name",
+		},
+		{
+			name:       "UpdateCsiDriver with an invalid name",
+			fullMethod: ateapi.Control_UpdateCsiDriver_FullMethodName,
+			req: &ateapi.UpdateCsiDriverRequest{CsiDriver: &ateapi.CsiDriver{
+				Metadata: &ateapi.ResourceMetadata{Name: "csi/nfs"},
+			}},
+			wantField: "csi_driver.metadata.name",
+		},
+		{
+			name:       "DeleteCsiDriver with an invalid name",
+			fullMethod: ateapi.Control_DeleteCsiDriver_FullMethodName,
+			req:        &ateapi.DeleteCsiDriverRequest{CsiDriver: &ateapi.ObjectRef{Name: "csi/nfs"}},
+			wantField:  "csi_driver.name",
+		},
+		{
+			name:       "GetExternalVolumeClass without a class",
+			fullMethod: ateapi.Control_GetExternalVolumeClass_FullMethodName,
+			req:        &ateapi.GetExternalVolumeClassRequest{},
+			wantField:  "external_volume_class.name",
+		},
+		{
+			name:       "DeleteExternalVolumeClass with an invalid name",
+			fullMethod: ateapi.Control_DeleteExternalVolumeClass_FullMethodName,
+			req:        &ateapi.DeleteExternalVolumeClassRequest{ExternalVolumeClass: &ateapi.ObjectRef{Name: "nfs/gold"}},
+			wantField:  "external_volume_class.name",
+		},
+		{
 			name:       "MintActorJWT without an actor",
 			fullMethod: ateapi.Control_MintActorJwt_FullMethodName,
 			req:        &ateapi.MintActorJwtRequest{},
 			wantField:  "actor.atespace",
+		},
+		{
+			name:       "MintActorCertificate with an invalid name",
+			fullMethod: ateapi.Control_MintActorCertificate_FullMethodName,
+			req:        &ateapi.MintActorCertificateRequest{Actor: &ateapi.ObjectRef{Atespace: "team-a", Name: "a/b"}},
+			wantField:  "actor.name",
 		},
 		{
 			name:       "CreateTag without a source actor",
@@ -696,6 +862,9 @@ func TestDefaultRPCPermissions_CoversEveryServedRPC(t *testing.T) {
 		}
 		if (r.extract == nil) == (r.authorizedInHandler == "") {
 			t.Errorf("%s: want exactly one of a check extractor or authorizedInHandler", fullMethod)
+		}
+		if r.ateletByNode && r.actor == nil {
+			t.Errorf("%s: ateletOnNode needs a rule built by actorRule", fullMethod)
 		}
 	}
 	for fullMethod := range defaultRPCPermissions {

@@ -25,7 +25,41 @@ boomer as the sole owner of DurdirUser load.
 
 import os
 
-if os.environ.get("LOCUST_NO_DURDIR_USER") != "1":
+
+# --durdir-template's default in common/durdir_config.py.
+DEFAULT_TEMPLATE = "glutton-durdir-data"
+
+
+def _template(test):
+    """The test's --durdir-template, the one template boomer runs. Like
+    locust, the last one wins."""
+    flags = [str(f) for f in test.get("flags", [])]
+    template = DEFAULT_TEMPLATE
+    for i, flag in enumerate(flags):
+        if flag == "--durdir-template":
+            if i + 1 == len(flags):
+                raise ValueError("durdir: --durdir-template needs a value")
+            template = flags[i + 1]
+        elif flag.startswith("--durdir-template="):
+            template = flag.split("=", 1)[1]
+    return template
+
+
+def workloads(test):
+    """The durdir ActorTemplate named by --durdir-template, sized from the
+    test's tests.yaml entry."""
+    config = {"templates": [_template(test)]}
+    if test.get("actorMemory") not in (None, ""):
+        config["actorMemory"] = test["actorMemory"]
+    if test.get("actorCPU") not in (None, ""):
+        config["actorCPU"] = test["actorCPU"]
+    if "workerWaitTimeout" in test and test["workerWaitTimeout"] is not None:
+        config["workerWaitTimeout"] = int(test["workerWaitTimeout"])
+    return [("glutton", config)]
+
+
+# The orchestrator sets LOCUST_NO_USERS=1 to call workloads() without locust.
+if os.environ.get("LOCUST_NO_DURDIR_USER") != "1" and os.environ.get("LOCUST_NO_USERS") != "1":
     from locust import User, task
     from common.boomer_config import init_boomer_config
 

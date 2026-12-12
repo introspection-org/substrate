@@ -10,10 +10,11 @@ cause with evidence.
 
 Rules:
 
-1. **Read-only.** Run only `get`, `describe`, `logs`, and `top`, plus
-   `gcloud` `describe` and `list`. Ask before anything that changes state,
-   including restarts and `kubectl ate` lifecycle commands (`resume`,
-   `suspend`, `revert`, `delete`).
+1. **Read-only.** For cluster and cloud commands, run only read-only queries
+   (`kubectl` `get`/`describe`/`logs`/`top`, `kubectl ate` `get`/`logs`, and
+   `gcloud` `describe`/`list`). Ask before anything that changes cluster or
+   actor state, including restarts and `kubectl ate` lifecycle commands
+   (`resume`, `suspend`, `revert`, `delete`).
 2. **No `kubectl ate` access.** `ate-api-server` enforces the installation's
    access policy on every call. If `kubectl ate` fails with `permission denied`,
    give the user the commands to hand to someone with access and keep going
@@ -53,9 +54,10 @@ kubectl ate get workers
 | What the user sees | Skill |
 |---|---|
 | An actor is stuck in a state, CRASHED, refuses a lifecycle call, or is RUNNING but not answering | [actor-lifecycle-triage](../actor-lifecycle-triage/SKILL.md) |
+| Requests to an actor fail with an error or a timeout, an actor's outbound calls or DNS fail, or the networking pods (`atenet-router`, `atenet-egress`) aren't running | [network-triage](../network-triage/SKILL.md) |
 
-There is no dedicated skill yet for other areas (install, upgrade, networking,
-auth, storage, runtimes, or observability). For those, check that the pods in
+There is no dedicated skill yet for other areas (install, upgrade, auth,
+storage, runtimes, or observability). For those, check that the pods in
 `ate-system` are Running and Ready, read their logs for the time window, and
 continue to step 3.
 

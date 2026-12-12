@@ -444,7 +444,7 @@ func TestDetachFromFullNode(t *testing.T) {
 			}
 
 			tmpl := &ateapi.ActorTemplate{Resources: &ateapi.ResourceRequirements{Limits: tt.limits}}
-			stored, err := w.detachFromFullNode(ctx, actorRef, actor, tmpl, noRoom)
+			stored, err := w.detachFromFullNode(ctx, actorRef, actor, tmpl, noRoom, store.Precondition{})
 			if got := apierror.Code(err); got != tt.wantCode {
 				t.Fatalf("detachFromFullNode() = %v, want code %v", err, tt.wantCode)
 			}
@@ -587,7 +587,7 @@ func TestResumeActor_DetachesFromFullNode(t *testing.T) {
 			atelet.detachState = detachedState(snap)
 			atelet.detachErr = tt.detachErr
 
-			got, resumed, err := w.ResumeActor(ctx, actorRef)
+			got, resumed, err := w.ResumeActor(ctx, actorRef, store.Precondition{})
 			if code := apierror.Code(err); code != tt.wantCode {
 				t.Fatalf("ResumeActor() = %v, want code %v", err, tt.wantCode)
 			}
@@ -698,7 +698,7 @@ func TestResumeActor_NodeGoneWithPendingUpload(t *testing.T) {
 				atelet.restoreErr = apierror.NotFound("snapshot has no usable local copy and no uploaded copy")
 			}
 
-			got, resumed, err := w.ResumeActor(ctx, actorRef)
+			got, resumed, err := w.ResumeActor(ctx, actorRef, store.Precondition{})
 			restore, _ := atelet.requests()
 			if restore.GetWorkerPodUid() != worker.GetWorkerPodUid() || restore.GetSnapshot().GetSnapshotUuid() != pending.GetUuid() {
 				t.Fatalf("Restore = (worker %q, snapshot %q), want (%q, %q)", restore.GetWorkerPodUid(), restore.GetSnapshot().GetSnapshotUuid(), worker.GetWorkerPodUid(), pending.GetUuid())
@@ -742,7 +742,7 @@ func TestResumeActor_NodeGoneWithPendingUpload(t *testing.T) {
 
 			// The crash leaves the actor on node-2, so revert terminates it
 			// there.
-			reverted, err := w.RevertActor(ctx, actorRef)
+			reverted, err := w.RevertActor(ctx, actorRef, store.Precondition{})
 			if err != nil {
 				t.Fatalf("RevertActor: %v", err)
 			}
@@ -752,7 +752,7 @@ func TestResumeActor_NodeGoneWithPendingUpload(t *testing.T) {
 			atelet.mu.Lock()
 			atelet.restoreErr = nil
 			atelet.mu.Unlock()
-			if _, _, err := w.ResumeActor(ctx, actorRef); err != nil {
+			if _, _, err := w.ResumeActor(ctx, actorRef, store.Precondition{}); err != nil {
 				t.Fatalf("second ResumeActor: %v", err)
 			}
 			if restore, _ := atelet.requests(); restore.GetSnapshot().GetSnapshotUuid() != durable.GetUuid() {
@@ -778,6 +778,32 @@ func addAteletOnNode(t *testing.T, w *ActorWorkflow, node string) {
 		t.Fatalf("adding atelet pod on %s: %v", node, err)
 	}
 	w.dialer.ateletConns.Add(string(uid), &ateletConn{ip: "10.0.0.2", conn: cached.(*ateletConn).conn})
+}
+
+// Under the caller's version guard, an actor written since the resume read it
+// aborts the detach before atelet is asked.
+func TestDetachFromFullNode_VersionGuardAbortsOnNewerActor(t *testing.T) {
+	ctx := context.Background()
+	st := newTestPersistence(t)
+	actorRef := resources.ActorRef{Atespace: "team-a", Name: "id1"}
+	fillWorker(t, st, seedRuntimeWorker(t, ctx, st, "pod-node-1", "node-1", testSandboxRuntime()))
+	seedRuntimeWorker(t, ctx, st, "pod-2", "node-2", testSandboxRuntime())
+	snap := newPausedSnapshot(t, 1, ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY, "", "pause-snap-1", "node-1")
+	actor := seedActorWithSnapshot(t, ctx, st, ateapi.ActorState_ACTOR_STATE_SUSPENDED, "node-1", snap)
+	w, atelet := newDetachTestWorkflow(t, ctx, st)
+	atelet.detachState = detachedState(snap)
+	noRoom := apierror.ResourceExhausted("%w", errNoWorkerRoom)
+
+	if _, err := st.UpdateActor(ctx, actorRef, store.PreconditionFrom(actor), func(*ateapi.Actor) error { return nil }); err != nil {
+		t.Fatalf("UpdateActor: %v", err)
+	}
+	guard := store.Precondition{Version: actor.GetMetadata().GetVersion()}
+	if _, err := w.detachFromFullNode(ctx, actorRef, actor, &ateapi.ActorTemplate{}, noRoom, guard); apierror.Code(err) != codes.Aborted {
+		t.Fatalf("detachFromFullNode() = %v, want Aborted", err)
+	}
+	if atelet.detach != nil {
+		t.Errorf("DetachActor called with %v, want no call", atelet.detach)
+	}
 }
 
 // TestDetachFromFullNode_ReentryRecordsAfterConflict loses the record write
@@ -806,12 +832,12 @@ func TestDetachFromFullNode_ReentryRecordsAfterConflict(t *testing.T) {
 			t.Errorf("UpdateActor: %v", err)
 		}
 	}
-	if _, err := w.detachFromFullNode(ctx, actorRef, actor, &ateapi.ActorTemplate{}, noRoom); apierror.Code(err) != codes.Aborted {
+	if _, err := w.detachFromFullNode(ctx, actorRef, actor, &ateapi.ActorTemplate{}, noRoom, store.Precondition{}); apierror.Code(err) != codes.Aborted {
 		t.Fatalf("first detachFromFullNode() = %v, want Aborted", err)
 	}
 
 	atelet.onDetach = nil
-	stored, err := w.detachFromFullNode(ctx, actorRef, actor, &ateapi.ActorTemplate{}, noRoom)
+	stored, err := w.detachFromFullNode(ctx, actorRef, actor, &ateapi.ActorTemplate{}, noRoom, store.Precondition{})
 	if err != nil {
 		t.Fatalf("second detachFromFullNode() = %v, want success", err)
 	}
@@ -821,5 +847,119 @@ func TestDetachFromFullNode_ReentryRecordsAfterConflict(t *testing.T) {
 	if got := stored.GetStatus().GetSnapshots(); len(got) != 1 || got[0].GetLocality() != "" ||
 		got[0].GetDurableSnapshot().GetState() != ateapi.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED {
 		t.Errorf("snapshots = %v, want pause-snap-1 durable only and COMPLETED", got)
+	}
+}
+
+func TestResumeActor_DetachOnCapabilityMismatch(t *testing.T) {
+	tests := []struct {
+		name         string
+		skipNode1Pod bool
+		node2Caps    []string
+		node2Full    bool
+		wantCode     codes.Code
+		wantNode     string
+		wantDetach   bool
+		wantOutcomes []string
+	}{
+		{
+			name:         "detaches from node-1 when node-2 advertises required capability",
+			node2Caps:    []string{"cap-a-v1"},
+			wantCode:     codes.OK,
+			wantNode:     "node-2",
+			wantDetach:   true,
+			wantOutcomes: []string{ateattr.SchedulerOutcomeAssigned},
+		},
+		{
+			name:         "stays pinned with ResourceExhausted when no worker advertises required capability",
+			node2Caps:    nil,
+			wantCode:     codes.ResourceExhausted,
+			wantNode:     "node-1",
+			wantDetach:   false,
+			wantOutcomes: []string{ateattr.SchedulerOutcomeNoCapacity},
+		},
+		{
+			name:         "pinned node lacks capability and cluster-wide capable worker is full returns ResourceExhausted",
+			node2Caps:    []string{"cap-a-v1"},
+			node2Full:    true,
+			wantCode:     codes.ResourceExhausted,
+			wantNode:     "node-1",
+			wantDetach:   false,
+			wantOutcomes: []string{ateattr.SchedulerOutcomeNoCapacity},
+		},
+		{
+			name:         "pinned node has no worker while cluster-wide workers lack capability returns ResourceExhausted",
+			skipNode1Pod: true,
+			node2Caps:    nil,
+			wantCode:     codes.ResourceExhausted,
+			wantNode:     "node-1",
+			wantDetach:   false,
+			wantOutcomes: []string{ateattr.SchedulerOutcomeNoCapacity},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			st := newTestPersistence(t)
+			actorRef := resources.ActorRef{Atespace: "team-a", Name: "id1"}
+			storetest.MustCreateAtespace(t, ctx, st, "ns")
+			if _, err := st.CreateActorTemplate(ctx, &ateapi.ActorTemplate{
+				Metadata:       &ateapi.ResourceMetadata{Atespace: "ns", Name: "tmpl1"},
+				SnapshotConfig: &ateapi.SnapshotConfig{StorageLocation: testStorageLocation},
+			}); err != nil {
+				t.Fatalf("create template: %v", err)
+			}
+			if !tt.skipNode1Pod {
+				seedRuntimeWorker(t, ctx, st, "pod-1", "node-1", testSandboxRuntime())
+			}
+			w2 := seedRuntimeWorker(t, ctx, st, "pod-2", "node-2", testSandboxRuntime())
+			if len(tt.node2Caps) > 0 {
+				var err error
+				w2, err = st.UpdateWorker(ctx, w2.GetMetadata().GetName(), store.PreconditionFrom(w2), func(toUpdate *ateapi.Worker) error {
+					toUpdate.Status.SandboxClasses[0].DeclaredCapabilities = &ateapi.WorkerCapabilities{Supported: tt.node2Caps}
+					return nil
+				})
+				if err != nil {
+					t.Fatalf("UpdateWorker(pod-2): %v", err)
+				}
+			}
+			if tt.node2Full {
+				fillWorker(t, st, w2)
+			}
+			snap := newPausedSnapshot(t, 1, ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY, "", "pause-snap-1", "node-1")
+			snap.DurableSnapshot.State = ateapi.SnapshotStorageState_SNAPSHOT_STORAGE_STATE_COMPLETED
+			snap.Capabilities = &ateapi.SnapshotCapabilities{Required: []string{"cap-a-v1"}}
+			seedWorkflowActor(t, ctx, st, actorRef, "ns", "tmpl1", ateapi.ActorState_ACTOR_STATE_SUSPENDED, func(a *ateapi.Actor) {
+				a.Status.AssignedNode = "node-1"
+				a.Status.LastAssignedGeneration = 1
+				a.Status.Snapshots = []*ateapi.Snapshot{proto.CloneOf(snap)}
+			})
+
+			w, atelet := newDetachTestWorkflow(t, ctx, st)
+			instruments, reader := newAssignmentReader(t)
+			w.instruments = instruments
+			addAteletOnNode(t, w, "node-2")
+			atelet.detachState = detachedState(snap)
+
+			got, _, err := w.ResumeActor(ctx, actorRef, store.Precondition{})
+			if code := apierror.Code(err); code != tt.wantCode {
+				t.Fatalf("ResumeActor() = %v (code %v), want code %v", err, code, tt.wantCode)
+			}
+			_, outcomes := assignmentObservations(t, reader)
+			if !slices.Equal(outcomes, tt.wantOutcomes) {
+				t.Errorf("recorded outcomes = %v, want %v", outcomes, tt.wantOutcomes)
+			}
+			if detached := atelet.detachRequest() != nil; detached != tt.wantDetach {
+				t.Errorf("DetachActor called = %v, want %v", detached, tt.wantDetach)
+			}
+			stored := mustReadActor(t, ctx, st, actorRef)
+			if tt.wantCode == codes.OK {
+				if got.GetStatus().GetAssignedNode() != tt.wantNode {
+					t.Errorf("AssignedNode = %q, want %q", got.GetStatus().GetAssignedNode(), tt.wantNode)
+				}
+			} else if stored.GetStatus().GetAssignedNode() != tt.wantNode {
+				t.Errorf("stored AssignedNode = %q, want pinned to %q", stored.GetStatus().GetAssignedNode(), tt.wantNode)
+			}
+		})
 	}
 }
