@@ -1,0 +1,41 @@
+# Copyright 2026 The Agent Substrate Authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The k8s half of the live-fork fixture: the namespace and a WorkerPool on the
+# SandboxConfig the livefork suite creates, whose runtime can fork a running
+# sandbox. gVisor only.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ate-e2e${FIXTURE_SUFFIX}
+  labels:
+    ate.dev/e2e: "true"
+
+---
+
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: probe-livefork
+  namespace: ate-e2e${FIXTURE_SUFFIX}
+  labels:
+    workload: probe-livefork
+spec:
+  replicas: 1
+  workerImage: ${WORKER_IMAGE}
+  sandboxClasses:
+  - name: gvisor
+    configRef:
+      name: e2e-livefork
