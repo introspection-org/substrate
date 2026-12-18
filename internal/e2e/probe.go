@@ -70,6 +70,12 @@ func WithoutGoldenSnapshot() ProbeOption {
 	return func(c *probeConfig) { c.fixtureOpts = append(c.fixtureOpts, WithGoldenSnapshotDisabled()) }
 }
 
+// WithProbeFidelity sets the highest fidelity a snapshot of the probe's
+// actors holds.
+func WithProbeFidelity(fidelity ateapi.SnapshotFidelity) ProbeOption {
+	return func(c *probeConfig) { c.fixtureOpts = append(c.fixtureOpts, WithPreferredFidelity(fidelity)) }
+}
+
 // WithProbeImageUser builds the probe image with user as its USER, so the
 // probe runs as that user.
 func WithProbeImageUser(user string) ProbeOption {

@@ -41,6 +41,7 @@ const (
 	AteletPromoteSnapshot = AteletMethod(ateletpb.Atelet_PromoteSnapshot_FullMethodName)
 	AteletDetachActor     = AteletMethod(ateletpb.Atelet_DetachActor_FullMethodName)
 	AteletTerminate       = AteletMethod(ateletpb.Atelet_Terminate_FullMethodName)
+	AteletCreateExec      = AteletMethod(ateletpb.Atelet_CreateExec_FullMethodName)
 )
 
 // ErrSandboxFailed is the sandbox itself failing an operation: ateom or runsc
@@ -75,15 +76,19 @@ type Atelet struct {
 	sandboxesByActorUID     map[string]Sandbox
 	localSnapshotByActorUID map[string]*ateletpb.SnapshotReport
 	checkpointCaps          []string
+	// execsByActorUID holds the execs of each sandbox, by exec ID. A sandbox
+	// that starts or stops ends them, as a worker does.
+	execsByActorUID map[string]map[string]*fakeExec
 }
 
 func newAtelet(objectStore *ObjectStore) *Atelet {
 	return &Atelet{
 		objectStore:             objectStore,
-		fake:                    grpcfake.NewService(AteletRun, AteletCheckpoint, AteletRestore, AteletPromoteSnapshot, AteletDetachActor, AteletTerminate),
+		fake:                    grpcfake.NewService(AteletRun, AteletCheckpoint, AteletRestore, AteletPromoteSnapshot, AteletDetachActor, AteletTerminate, AteletCreateExec),
 		epochsByWorkerUID:       map[string]int64{},
 		sandboxesByActorUID:     map[string]Sandbox{},
 		localSnapshotByActorUID: map[string]*ateletpb.SnapshotReport{},
+		execsByActorUID:         map[string]map[string]*fakeExec{},
 	}
 }
 
@@ -158,6 +163,7 @@ func (a *Atelet) restartWorker(workerUID string, epoch int64) {
 	for uid, s := range a.sandboxesByActorUID {
 		if s.WorkerUID == workerUID {
 			delete(a.sandboxesByActorUID, uid)
+			a.endExecsLocked(uid)
 		}
 	}
 }
@@ -173,6 +179,7 @@ func (s ateletServer) Run(_ context.Context, req *ateletpb.RunRequest) (*ateletp
 	a.sandboxesByActorUID[req.GetActorUid()] = Sandbox{
 		ActorUID: req.GetActorUid(), Atespace: req.GetAtespace(), ActorName: req.GetActorName(), WorkerUID: req.GetWorkerPodUid(),
 	}
+	a.endExecsLocked(req.GetActorUid())
 	return &ateletpb.RunResponse{WorkerEpoch: epoch}, nil
 }
 
@@ -214,6 +221,7 @@ func (s ateletServer) Checkpoint(_ context.Context, req *ateletpb.CheckpointRequ
 	}
 	a.localSnapshotByActorUID[uid] = report
 	delete(a.sandboxesByActorUID, uid)
+	a.endExecsLocked(uid)
 	return &ateletpb.CheckpointResponse{State: state}, nil
 }
 
@@ -243,6 +251,7 @@ func (s ateletServer) Restore(_ context.Context, req *ateletpb.RestoreRequest) (
 	a.sandboxesByActorUID[uid] = Sandbox{
 		ActorUID: uid, Atespace: req.GetAtespace(), ActorName: req.GetActorName(), WorkerUID: req.GetWorkerPodUid(),
 	}
+	a.endExecsLocked(uid)
 	return &ateletpb.RestoreResponse{WorkerEpoch: epoch}, nil
 }
 
@@ -325,6 +334,7 @@ func (s ateletServer) Terminate(_ context.Context, req *ateletpb.TerminateReques
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.sandboxesByActorUID, req.GetActorUid())
+	a.endExecsLocked(req.GetActorUid())
 	delete(a.localSnapshotByActorUID, req.GetActorUid())
 	return &ateletpb.TerminateResponse{}, nil
 }

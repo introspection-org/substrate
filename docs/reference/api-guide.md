@@ -856,6 +856,70 @@ Query the physical resource pool.
 *   **GetWorker / ListWorkers:** Retrieve one or more `Worker` records, including each worker's `status.state`, `status.capacity`, `status.allocated`, and `status.sandbox_classes`.
 *   **ListWorkerActorAssignments:** Lists the `ActorAssignment` subresources for the actors currently hosted on a worker.
 
+### Service: `substrate.ateapi.v1.ExecService`
+
+> `ExecService` is a **preview** feature. Enable `--preview=ActorExec` on the
+> server (or through ate-setup's `preview` setting), and opt in on the client
+> with the `Ate-Preview-Allowed: true` gRPC metadata header. See
+> [Preview Gates](preview-gates.md).
+
+`ExecService` runs commands in a running actor, beside the processes the
+template started. A command runs in one of the actor's containers, as that
+container's user, in its working directory, with its environment, and sees
+its filesystem and network. ate-api-server passes each call to the actor's
+worker through atelet, and the worker holds the command: its ID, its output
+and its exit code are not stored by ate-api-server.
+
+Every RPC requires `can_exec` on the actor (see
+[authorization.md](../guides/authorization.md)). Only `gvisor` workers serve
+execs. On a `microvm` actor every RPC returns `UNIMPLEMENTED`.
+
+A command belongs to one activation of the actor. Suspending, reverting or
+deleting the actor, or a crash, ends its commands: after a resume, a call that
+names an earlier exec returns `NOT_FOUND`.
+
+An actor that takes memory snapshots runs no commands, because restoring a
+memory snapshot ends every command started in the actor. `CreateActorExec`
+returns `FAILED_PRECONDITION` unless the actor's template sets
+`snapshotConfig.preferredFidelity` to `ROOTFS` or `VOLUMES`.
+
+#### `CreateActorExec`
+Starts a command and returns once it is started.
+*   **Request:** `CreateActorExecRequest`
+    *   `actor`: `ObjectRef` of the actor. It must be `ACTOR_STATE_RUNNING`. The call does not resume a suspended actor.
+    *   `exec_id`: a UUID the client picks. A create repeated after a lost response returns `ALREADY_EXISTS` in place of running the command twice.
+    *   `spec.command`: argv, 1 to 64 items of at most 4096 bytes each. The first is the program.
+    *   `spec.container`: (Optional) the container to run in. Defaults to the template's first container.
+    *   `spec.env`: (Optional) up to 32 variables added to the container's environment, replacing variables with the same name.
+*   **Response:** the `Exec`, with `status.state` `EXEC_STATE_RUNNING`.
+*   **Errors:** `FAILED_PRECONDITION` if the actor is not running, or its template takes memory snapshots. `NOT_FOUND` if the actor or the container does not exist. `ALREADY_EXISTS` if the actor has an exec with `exec_id`. `RESOURCE_EXHAUSTED` if the actor has 128 execs that are running or hold unread output.
+
+A program that cannot be started, such as one that does not exist, is not an
+error of `CreateActorExec`: the exec exits with a non-zero `exit_code`.
+
+#### `ReadActorExecOutput`
+Streams what a command writes to stdout and stderr until both end. Each response carries a chunk of one stream with the `offset` of its first byte, and `eof` on the stream's last chunk.
+*   **Request:** `ReadActorExecOutputRequest`
+    *   `actor`, `exec_id`: the exec.
+    *   `stdout_offset`, `stderr_offset`: (Optional) where to start in each stream. Omitted, a stream starts at the first byte no reader received. To resume after a disconnect, pass the offset after the last byte received.
+*   The worker keeps the last 128 KiB of each stream. A command that writes more than that while nothing reads is not blocked, and the oldest bytes are dropped: the stream then starts at the oldest byte kept, and the chunk's `offset` shows the gap.
+*   An exec has one reader. A second read ends the first with `ABORTED`.
+*   The worker keeps an exited exec and its output for five minutes.
+*   **Errors:** `NOT_FOUND` if the actor is not running or has no such exec.
+
+#### `WriteActorExecInput`
+Writes to a command's stdin. The first message of the stream carries `target` (`actor` and `exec_id`), and each later message carries `stdin`: up to 64 KiB of `data`, with `eof` on the last message to close stdin. A command that reads stdin to its end needs that `eof`, also when it gets no input.
+*   An exec has one writer at a time. A second write returns `ABORTED` while the first is open.
+*   **Errors:** `FAILED_PRECONDITION` if stdin is closed. `NOT_FOUND` if the actor is not running or has no such exec.
+
+#### `WaitActorExec`
+Returns the `Exec` once the command exited, with `status.state` `EXEC_STATE_EXITED` and `status.exit_code`: the command's exit status, or 128 plus the signal number when a signal ended it. ate-api-server ends a unary call after 10 minutes, so call it again on `DEADLINE_EXCEEDED`.
+*   **Errors:** `NOT_FOUND` if the actor is not running or has no such exec, which includes an actor suspended while the command ran.
+
+#### `SignalActorExec`
+Sends `EXEC_SIGNAL_KILL` (`SIGKILL`) to the command, and returns once it is sent. `WaitActorExec` then returns exit code 137. The signal reaches the command only, not processes it started.
+*   **Errors:** `FAILED_PRECONDITION` if the command already exited. `NOT_FOUND` if the actor is not running or has no such exec.
+
 ---
 
 ## 7. Advanced: Actor Identity Credentials

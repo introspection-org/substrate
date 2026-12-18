@@ -523,6 +523,24 @@ func validateCapabilityName(p *field.Path, c string) *field.Error {
 }
 
 // mountPathBadSegmentRE matches '.' or '..' path segments.
+// MaxExecInputChunkBytes bounds the stdin bytes one frame of an exec's input
+// carries.
+const MaxExecInputChunkBytes = 64 << 10
+
+// ValidateExecInputChunk holds a frame of an exec's input to at most
+// MaxExecInputChunkBytes of stdin, and requires it to carry bytes or to close
+// stdin. The rule is shared so that every hop of the exec path agrees on it.
+func ValidateExecInputChunk(fldPath *field.Path, data []byte, eof bool) field.ErrorList {
+	var errs field.ErrorList
+	if len(data) > MaxExecInputChunkBytes {
+		errs = append(errs, field.TooLong(fldPath.Child("data"), "", MaxExecInputChunkBytes))
+	}
+	if len(data) == 0 && !eof {
+		errs = append(errs, field.Required(fldPath.Child("data"), "a frame carries data or sets eof"))
+	}
+	return errs
+}
+
 var mountPathBadSegmentRE = regexp.MustCompile(`(^|/)[.][.]?(/|$)`)
 
 // ValidateMountPath requires a clean absolute Unix path that starts with '/',

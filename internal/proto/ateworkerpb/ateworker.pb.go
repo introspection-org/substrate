@@ -23,6 +23,7 @@ package ateworkerpb
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -154,6 +155,52 @@ func (x StatsSource) Number() protoreflect.EnumNumber {
 // Deprecated: Use StatsSource.Descriptor instead.
 func (StatsSource) EnumDescriptor() ([]byte, []int) {
 	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{1}
+}
+
+type ExecSignal int32
+
+const (
+	ExecSignal_EXEC_SIGNAL_UNSPECIFIED ExecSignal = 0
+	ExecSignal_EXEC_SIGNAL_KILL        ExecSignal = 1
+)
+
+// Enum value maps for ExecSignal.
+var (
+	ExecSignal_name = map[int32]string{
+		0: "EXEC_SIGNAL_UNSPECIFIED",
+		1: "EXEC_SIGNAL_KILL",
+	}
+	ExecSignal_value = map[string]int32{
+		"EXEC_SIGNAL_UNSPECIFIED": 0,
+		"EXEC_SIGNAL_KILL":        1,
+	}
+)
+
+func (x ExecSignal) Enum() *ExecSignal {
+	p := new(ExecSignal)
+	*p = x
+	return p
+}
+
+func (x ExecSignal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ExecSignal) Descriptor() protoreflect.EnumDescriptor {
+	return file_internal_proto_ateworkerpb_ateworker_proto_enumTypes[2].Descriptor()
+}
+
+func (ExecSignal) Type() protoreflect.EnumType {
+	return &file_internal_proto_ateworkerpb_ateworker_proto_enumTypes[2]
+}
+
+func (x ExecSignal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ExecSignal.Descriptor instead.
+func (ExecSignal) EnumDescriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{2}
 }
 
 // ActorDirs is the set of per-actor directories atelet prepares on the volume
@@ -2222,11 +2269,816 @@ func (x *GetActiveWorkloadStatsResponse) GetSamples() []*WorkloadStatsSample {
 	return nil
 }
 
+// Exec is a command started in a running actor.
+type Exec struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ExecId     string                 `protobuf:"bytes,1,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// Set once the command exited. A command that a signal ended has 128 plus
+	// the signal number.
+	ExitCode      *int32 `protobuf:"varint,3,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Exec) Reset() {
+	*x = Exec{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Exec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Exec) ProtoMessage() {}
+
+func (x *Exec) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Exec.ProtoReflect.Descriptor instead.
+func (*Exec) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *Exec) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+func (x *Exec) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *Exec) GetExitCode() int32 {
+	if x != nil && x.ExitCode != nil {
+		return *x.ExitCode
+	}
+	return 0
+}
+
+type CreateExecRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ActorUid string `protobuf:"bytes,1,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ExecId string `protobuf:"bytes,2,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	// Defaults to the workload's first container.
+	//
+	// +k8s:optional
+	// +k8s:format=k8s-short-name
+	Container string `protobuf:"bytes,3,opt,name=container,proto3" json:"container,omitempty"`
+	// argv. The first element is the program.
+	//
+	// +k8s:required
+	// +k8s:minItems=1
+	// +k8s:maxItems=64 # matches ateapi.ExecSpec.command
+	// +k8s:listType=atomic
+	// +k8s:eachVal=+k8s:maxLength=4096
+	Command []string `protobuf:"bytes,4,rep,name=command,proto3" json:"command,omitempty"`
+	// KEY=VALUE entries added to the container's environment, replacing
+	// variables with the same name.
+	//
+	// +k8s:optional
+	// +k8s:maxItems=32 # matches ateapi.ExecSpec.env
+	// +k8s:listType=atomic
+	Env           []string `protobuf:"bytes,5,rep,name=env,proto3" json:"env,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateExecRequest) Reset() {
+	*x = CreateExecRequest{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateExecRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateExecRequest) ProtoMessage() {}
+
+func (x *CreateExecRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateExecRequest.ProtoReflect.Descriptor instead.
+func (*CreateExecRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *CreateExecRequest) GetActorUid() string {
+	if x != nil {
+		return x.ActorUid
+	}
+	return ""
+}
+
+func (x *CreateExecRequest) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+func (x *CreateExecRequest) GetContainer() string {
+	if x != nil {
+		return x.Container
+	}
+	return ""
+}
+
+func (x *CreateExecRequest) GetCommand() []string {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *CreateExecRequest) GetEnv() []string {
+	if x != nil {
+		return x.Env
+	}
+	return nil
+}
+
+type CreateExecResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Exec          *Exec                  `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateExecResponse) Reset() {
+	*x = CreateExecResponse{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateExecResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateExecResponse) ProtoMessage() {}
+
+func (x *CreateExecResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateExecResponse.ProtoReflect.Descriptor instead.
+func (*CreateExecResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *CreateExecResponse) GetExec() *Exec {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+type ReadExecOutputRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ActorUid string `protobuf:"bytes,1,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ExecId string `protobuf:"bytes,2,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	// Where to start in stdout. Unset starts at the first byte not yet sent to
+	// any reader.
+	//
+	// +k8s:optional
+	StdoutOffset *uint64 `protobuf:"varint,3,opt,name=stdout_offset,json=stdoutOffset,proto3,oneof" json:"stdout_offset,omitempty"`
+	// Where to start in stderr, as for stdout_offset.
+	//
+	// +k8s:optional
+	StderrOffset  *uint64 `protobuf:"varint,4,opt,name=stderr_offset,json=stderrOffset,proto3,oneof" json:"stderr_offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadExecOutputRequest) Reset() {
+	*x = ReadExecOutputRequest{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadExecOutputRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadExecOutputRequest) ProtoMessage() {}
+
+func (x *ReadExecOutputRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadExecOutputRequest.ProtoReflect.Descriptor instead.
+func (*ReadExecOutputRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *ReadExecOutputRequest) GetActorUid() string {
+	if x != nil {
+		return x.ActorUid
+	}
+	return ""
+}
+
+func (x *ReadExecOutputRequest) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+func (x *ReadExecOutputRequest) GetStdoutOffset() uint64 {
+	if x != nil && x.StdoutOffset != nil {
+		return *x.StdoutOffset
+	}
+	return 0
+}
+
+func (x *ReadExecOutputRequest) GetStderrOffset() uint64 {
+	if x != nil && x.StderrOffset != nil {
+		return *x.StderrOffset
+	}
+	return 0
+}
+
+// Exactly one field is set.
+type ReadExecOutputResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stdout        *ExecOutputChunk       `protobuf:"bytes,1,opt,name=stdout,proto3" json:"stdout,omitempty"`
+	Stderr        *ExecOutputChunk       `protobuf:"bytes,2,opt,name=stderr,proto3" json:"stderr,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadExecOutputResponse) Reset() {
+	*x = ReadExecOutputResponse{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadExecOutputResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadExecOutputResponse) ProtoMessage() {}
+
+func (x *ReadExecOutputResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadExecOutputResponse.ProtoReflect.Descriptor instead.
+func (*ReadExecOutputResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *ReadExecOutputResponse) GetStdout() *ExecOutputChunk {
+	if x != nil {
+		return x.Stdout
+	}
+	return nil
+}
+
+func (x *ReadExecOutputResponse) GetStderr() *ExecOutputChunk {
+	if x != nil {
+		return x.Stderr
+	}
+	return nil
+}
+
+// ExecOutputChunk is a piece of one output stream.
+type ExecOutputChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many bytes the command wrote to the stream before data.
+	Offset uint64 `protobuf:"varint,1,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data   []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// Set on the stream's last chunk.
+	Eof           bool `protobuf:"varint,3,opt,name=eof,proto3" json:"eof,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecOutputChunk) Reset() {
+	*x = ExecOutputChunk{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecOutputChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecOutputChunk) ProtoMessage() {}
+
+func (x *ExecOutputChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecOutputChunk.ProtoReflect.Descriptor instead.
+func (*ExecOutputChunk) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{30}
+}
+
+func (x *ExecOutputChunk) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ExecOutputChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ExecOutputChunk) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+// Exactly one field is set. Only the first frame carries target.
+type WriteExecInputRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:optional
+	// +k8s:unionMember
+	Target *ExecInputTarget `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	// +k8s:optional
+	// +k8s:unionMember
+	Stdin         *ExecInputChunk `protobuf:"bytes,2,opt,name=stdin,proto3" json:"stdin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteExecInputRequest) Reset() {
+	*x = WriteExecInputRequest{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteExecInputRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteExecInputRequest) ProtoMessage() {}
+
+func (x *WriteExecInputRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteExecInputRequest.ProtoReflect.Descriptor instead.
+func (*WriteExecInputRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *WriteExecInputRequest) GetTarget() *ExecInputTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *WriteExecInputRequest) GetStdin() *ExecInputChunk {
+	if x != nil {
+		return x.Stdin
+	}
+	return nil
+}
+
+type ExecInputTarget struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ActorUid string `protobuf:"bytes,1,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ExecId        string `protobuf:"bytes,2,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecInputTarget) Reset() {
+	*x = ExecInputTarget{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecInputTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecInputTarget) ProtoMessage() {}
+
+func (x *ExecInputTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecInputTarget.ProtoReflect.Descriptor instead.
+func (*ExecInputTarget) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ExecInputTarget) GetActorUid() string {
+	if x != nil {
+		return x.ActorUid
+	}
+	return ""
+}
+
+func (x *ExecInputTarget) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+// +k8s:customValidation # at most 64 KiB of data, and data or eof is set
+type ExecInputChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Data  []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	// Closes stdin after data. Must be the last frame.
+	Eof           bool `protobuf:"varint,2,opt,name=eof,proto3" json:"eof,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecInputChunk) Reset() {
+	*x = ExecInputChunk{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecInputChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecInputChunk) ProtoMessage() {}
+
+func (x *ExecInputChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecInputChunk.ProtoReflect.Descriptor instead.
+func (*ExecInputChunk) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *ExecInputChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ExecInputChunk) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+type WriteExecInputResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteExecInputResponse) Reset() {
+	*x = WriteExecInputResponse{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteExecInputResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteExecInputResponse) ProtoMessage() {}
+
+func (x *WriteExecInputResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteExecInputResponse.ProtoReflect.Descriptor instead.
+func (*WriteExecInputResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{34}
+}
+
+type WaitExecRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ActorUid string `protobuf:"bytes,1,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ExecId        string `protobuf:"bytes,2,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WaitExecRequest) Reset() {
+	*x = WaitExecRequest{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WaitExecRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WaitExecRequest) ProtoMessage() {}
+
+func (x *WaitExecRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WaitExecRequest.ProtoReflect.Descriptor instead.
+func (*WaitExecRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *WaitExecRequest) GetActorUid() string {
+	if x != nil {
+		return x.ActorUid
+	}
+	return ""
+}
+
+func (x *WaitExecRequest) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+type WaitExecResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Exec          *Exec                  `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WaitExecResponse) Reset() {
+	*x = WaitExecResponse{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WaitExecResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WaitExecResponse) ProtoMessage() {}
+
+func (x *WaitExecResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WaitExecResponse.ProtoReflect.Descriptor instead.
+func (*WaitExecResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *WaitExecResponse) GetExec() *Exec {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+type SignalExecRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ActorUid string `protobuf:"bytes,1,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ExecId string `protobuf:"bytes,2,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	// +k8s:required
+	// +k8s:minimum=1
+	// +k8s:maximum=1 # keep this in sync with the ExecSignal enum
+	Signal        ExecSignal `protobuf:"varint,3,opt,name=signal,proto3,enum=ateworker.ExecSignal" json:"signal,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignalExecRequest) Reset() {
+	*x = SignalExecRequest{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignalExecRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignalExecRequest) ProtoMessage() {}
+
+func (x *SignalExecRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignalExecRequest.ProtoReflect.Descriptor instead.
+func (*SignalExecRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *SignalExecRequest) GetActorUid() string {
+	if x != nil {
+		return x.ActorUid
+	}
+	return ""
+}
+
+func (x *SignalExecRequest) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+func (x *SignalExecRequest) GetSignal() ExecSignal {
+	if x != nil {
+		return x.Signal
+	}
+	return ExecSignal_EXEC_SIGNAL_UNSPECIFIED
+}
+
+type SignalExecResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignalExecResponse) Reset() {
+	*x = SignalExecResponse{}
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignalExecResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignalExecResponse) ProtoMessage() {}
+
+func (x *SignalExecResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignalExecResponse.ProtoReflect.Descriptor instead.
+func (*SignalExecResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP(), []int{38}
+}
+
 var File_internal_proto_ateworkerpb_ateworker_proto protoreflect.FileDescriptor
 
 const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	"\n" +
-	"*internal/proto/ateworkerpb/ateworker.proto\x12\tateworker\"\x81\x03\n" +
+	"*internal/proto/ateworkerpb/ateworker.proto\x12\tateworker\x1a\x1fgoogle/protobuf/timestamp.proto\"\x81\x03\n" +
 	"\tActorDirs\x12\x19\n" +
 	"\broot_dir\x18\x01 \x01(\tR\arootDir\x12$\n" +
 	"\x0eoci_bundle_dir\x18\x02 \x01(\tR\fociBundleDir\x12%\n" +
@@ -2380,7 +3232,56 @@ const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	"\x06sample\x18\x01 \x01(\v2\x1e.ateworker.WorkloadStatsSampleR\x06sample\"\x1f\n" +
 	"\x1dGetActiveWorkloadStatsRequest\"Z\n" +
 	"\x1eGetActiveWorkloadStatsResponse\x128\n" +
-	"\asamples\x18\x01 \x03(\v2\x1e.ateworker.WorkloadStatsSampleR\asamples*\x90\x01\n" +
+	"\asamples\x18\x01 \x03(\v2\x1e.ateworker.WorkloadStatsSampleR\asamples\"\x8c\x01\n" +
+	"\x04Exec\x12\x17\n" +
+	"\aexec_id\x18\x01 \x01(\tR\x06execId\x12;\n" +
+	"\vcreate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\x12 \n" +
+	"\texit_code\x18\x03 \x01(\x05H\x00R\bexitCode\x88\x01\x01B\f\n" +
+	"\n" +
+	"_exit_code\"\x98\x01\n" +
+	"\x11CreateExecRequest\x12\x1b\n" +
+	"\tactor_uid\x18\x01 \x01(\tR\bactorUid\x12\x17\n" +
+	"\aexec_id\x18\x02 \x01(\tR\x06execId\x12\x1c\n" +
+	"\tcontainer\x18\x03 \x01(\tR\tcontainer\x12\x18\n" +
+	"\acommand\x18\x04 \x03(\tR\acommand\x12\x15\n" +
+	"\x03env\x18\x05 \x03(\tB\x03\x80\x01\x01R\x03env\"9\n" +
+	"\x12CreateExecResponse\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.ateworker.ExecR\x04exec\"\xc5\x01\n" +
+	"\x15ReadExecOutputRequest\x12\x1b\n" +
+	"\tactor_uid\x18\x01 \x01(\tR\bactorUid\x12\x17\n" +
+	"\aexec_id\x18\x02 \x01(\tR\x06execId\x12(\n" +
+	"\rstdout_offset\x18\x03 \x01(\x04H\x00R\fstdoutOffset\x88\x01\x01\x12(\n" +
+	"\rstderr_offset\x18\x04 \x01(\x04H\x01R\fstderrOffset\x88\x01\x01B\x10\n" +
+	"\x0e_stdout_offsetB\x10\n" +
+	"\x0e_stderr_offset\"\x80\x01\n" +
+	"\x16ReadExecOutputResponse\x122\n" +
+	"\x06stdout\x18\x01 \x01(\v2\x1a.ateworker.ExecOutputChunkR\x06stdout\x122\n" +
+	"\x06stderr\x18\x02 \x01(\v2\x1a.ateworker.ExecOutputChunkR\x06stderr\"T\n" +
+	"\x0fExecOutputChunk\x12\x16\n" +
+	"\x06offset\x18\x01 \x01(\x04R\x06offset\x12\x17\n" +
+	"\x04data\x18\x02 \x01(\fB\x03\x80\x01\x01R\x04data\x12\x10\n" +
+	"\x03eof\x18\x03 \x01(\bR\x03eof\"|\n" +
+	"\x15WriteExecInputRequest\x122\n" +
+	"\x06target\x18\x01 \x01(\v2\x1a.ateworker.ExecInputTargetR\x06target\x12/\n" +
+	"\x05stdin\x18\x02 \x01(\v2\x19.ateworker.ExecInputChunkR\x05stdin\"G\n" +
+	"\x0fExecInputTarget\x12\x1b\n" +
+	"\tactor_uid\x18\x01 \x01(\tR\bactorUid\x12\x17\n" +
+	"\aexec_id\x18\x02 \x01(\tR\x06execId\";\n" +
+	"\x0eExecInputChunk\x12\x17\n" +
+	"\x04data\x18\x01 \x01(\fB\x03\x80\x01\x01R\x04data\x12\x10\n" +
+	"\x03eof\x18\x02 \x01(\bR\x03eof\"\x18\n" +
+	"\x16WriteExecInputResponse\"G\n" +
+	"\x0fWaitExecRequest\x12\x1b\n" +
+	"\tactor_uid\x18\x01 \x01(\tR\bactorUid\x12\x17\n" +
+	"\aexec_id\x18\x02 \x01(\tR\x06execId\"7\n" +
+	"\x10WaitExecResponse\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.ateworker.ExecR\x04exec\"x\n" +
+	"\x11SignalExecRequest\x12\x1b\n" +
+	"\tactor_uid\x18\x01 \x01(\tR\bactorUid\x12\x17\n" +
+	"\aexec_id\x18\x02 \x01(\tR\x06execId\x12-\n" +
+	"\x06signal\x18\x03 \x01(\x0e2\x15.ateworker.ExecSignalR\x06signal\"\x14\n" +
+	"\x12SignalExecResponse*\x90\x01\n" +
 	"\x10SnapshotFidelity\x12!\n" +
 	"\x1dSNAPSHOT_FIDELITY_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19SNAPSHOT_FIDELITY_VOLUMES\x10\x01\x12\x1c\n" +
@@ -2389,14 +3290,25 @@ const file_internal_proto_ateworkerpb_ateworker_proto_rawDesc = "" +
 	"\vStatsSource\x12\x1c\n" +
 	"\x18STATS_SOURCE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13STATS_SOURCE_CGROUP\x10\x01\x12\x1c\n" +
-	"\x18STATS_SOURCE_GUEST_AGENT\x10\x022\xcb\x04\n" +
+	"\x18STATS_SOURCE_GUEST_AGENT\x10\x02*?\n" +
+	"\n" +
+	"ExecSignal\x12\x1b\n" +
+	"\x17EXEC_SIGNAL_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10EXEC_SIGNAL_KILL\x10\x012\xe2\a\n" +
 	"\x06Worker\x12N\n" +
 	"\vRunWorkload\x12\x1d.ateworker.RunWorkloadRequest\x1a\x1e.ateworker.RunWorkloadResponse\"\x00\x12c\n" +
 	"\x12CheckpointWorkload\x12$.ateworker.CheckpointWorkloadRequest\x1a%.ateworker.CheckpointWorkloadResponse\"\x00\x12Z\n" +
 	"\x0fRestoreWorkload\x12!.ateworker.RestoreWorkloadRequest\x1a\".ateworker.RestoreWorkloadResponse\"\x00\x12]\n" +
 	"\x10GetWorkloadStats\x12\".ateworker.GetWorkloadStatsRequest\x1a#.ateworker.GetWorkloadStatsResponse\"\x00\x12o\n" +
 	"\x16GetActiveWorkloadStats\x12(.ateworker.GetActiveWorkloadStatsRequest\x1a).ateworker.GetActiveWorkloadStatsResponse\"\x00\x12`\n" +
-	"\x11TerminateWorkload\x12#.ateworker.TerminateWorkloadRequest\x1a$.ateworker.TerminateWorkloadResponse\"\x00B1Z/go.ate.dev/substrate/internal/proto/ateworkerpbb\x06proto3"
+	"\x11TerminateWorkload\x12#.ateworker.TerminateWorkloadRequest\x1a$.ateworker.TerminateWorkloadResponse\"\x00\x12K\n" +
+	"\n" +
+	"CreateExec\x12\x1c.ateworker.CreateExecRequest\x1a\x1d.ateworker.CreateExecResponse\"\x00\x12Y\n" +
+	"\x0eReadExecOutput\x12 .ateworker.ReadExecOutputRequest\x1a!.ateworker.ReadExecOutputResponse\"\x000\x01\x12Y\n" +
+	"\x0eWriteExecInput\x12 .ateworker.WriteExecInputRequest\x1a!.ateworker.WriteExecInputResponse\"\x00(\x01\x12E\n" +
+	"\bWaitExec\x12\x1a.ateworker.WaitExecRequest\x1a\x1b.ateworker.WaitExecResponse\"\x00\x12K\n" +
+	"\n" +
+	"SignalExec\x12\x1c.ateworker.SignalExecRequest\x1a\x1d.ateworker.SignalExecResponse\"\x00B1Z/go.ate.dev/substrate/internal/proto/ateworkerpbb\x06proto3"
 
 var (
 	file_internal_proto_ateworkerpb_ateworker_proto_rawDescOnce sync.Once
@@ -2410,88 +3322,122 @@ func file_internal_proto_ateworkerpb_ateworker_proto_rawDescGZIP() []byte {
 	return file_internal_proto_ateworkerpb_ateworker_proto_rawDescData
 }
 
-var file_internal_proto_ateworkerpb_ateworker_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_internal_proto_ateworkerpb_ateworker_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
+var file_internal_proto_ateworkerpb_ateworker_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_internal_proto_ateworkerpb_ateworker_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_internal_proto_ateworkerpb_ateworker_proto_goTypes = []any{
 	(SnapshotFidelity)(0),                  // 0: ateworker.SnapshotFidelity
 	(StatsSource)(0),                       // 1: ateworker.StatsSource
-	(*ActorDirs)(nil),                      // 2: ateworker.ActorDirs
-	(*TerminateWorkloadRequest)(nil),       // 3: ateworker.TerminateWorkloadRequest
-	(*TerminateWorkloadResponse)(nil),      // 4: ateworker.TerminateWorkloadResponse
-	(*RunWorkloadRequest)(nil),             // 5: ateworker.RunWorkloadRequest
-	(*EgressGateway)(nil),                  // 6: ateworker.EgressGateway
-	(*WorkloadSpec)(nil),                   // 7: ateworker.WorkloadSpec
-	(*Container)(nil),                      // 8: ateworker.Container
-	(*ContainerSpec)(nil),                  // 9: ateworker.ContainerSpec
-	(*ProcessUser)(nil),                    // 10: ateworker.ProcessUser
-	(*ResourceRequirements)(nil),           // 11: ateworker.ResourceRequirements
-	(*Resources)(nil),                      // 12: ateworker.Resources
-	(*VolumeMount)(nil),                    // 13: ateworker.VolumeMount
-	(*WakeupProbe)(nil),                    // 14: ateworker.WakeupProbe
-	(*HttpGetAction)(nil),                  // 15: ateworker.HttpGetAction
-	(*RunWorkloadResponse)(nil),            // 16: ateworker.RunWorkloadResponse
-	(*CheckpointWorkloadRequest)(nil),      // 17: ateworker.CheckpointWorkloadRequest
-	(*CheckpointWorkloadResponse)(nil),     // 18: ateworker.CheckpointWorkloadResponse
-	(*SnapshotCapabilities)(nil),           // 19: ateworker.SnapshotCapabilities
-	(*RestoreWorkloadRequest)(nil),         // 20: ateworker.RestoreWorkloadRequest
-	(*RestoreWorkloadResponse)(nil),        // 21: ateworker.RestoreWorkloadResponse
-	(*GetWorkloadStatsRequest)(nil),        // 22: ateworker.GetWorkloadStatsRequest
-	(*WorkloadStatsSample)(nil),            // 23: ateworker.WorkloadStatsSample
-	(*GetWorkloadStatsResponse)(nil),       // 24: ateworker.GetWorkloadStatsResponse
-	(*GetActiveWorkloadStatsRequest)(nil),  // 25: ateworker.GetActiveWorkloadStatsRequest
-	(*GetActiveWorkloadStatsResponse)(nil), // 26: ateworker.GetActiveWorkloadStatsResponse
-	nil,                                    // 27: ateworker.RunWorkloadRequest.RuntimeAssetPathsEntry
-	nil,                                    // 28: ateworker.RestoreWorkloadRequest.RuntimeAssetPathsEntry
+	(ExecSignal)(0),                        // 2: ateworker.ExecSignal
+	(*ActorDirs)(nil),                      // 3: ateworker.ActorDirs
+	(*TerminateWorkloadRequest)(nil),       // 4: ateworker.TerminateWorkloadRequest
+	(*TerminateWorkloadResponse)(nil),      // 5: ateworker.TerminateWorkloadResponse
+	(*RunWorkloadRequest)(nil),             // 6: ateworker.RunWorkloadRequest
+	(*EgressGateway)(nil),                  // 7: ateworker.EgressGateway
+	(*WorkloadSpec)(nil),                   // 8: ateworker.WorkloadSpec
+	(*Container)(nil),                      // 9: ateworker.Container
+	(*ContainerSpec)(nil),                  // 10: ateworker.ContainerSpec
+	(*ProcessUser)(nil),                    // 11: ateworker.ProcessUser
+	(*ResourceRequirements)(nil),           // 12: ateworker.ResourceRequirements
+	(*Resources)(nil),                      // 13: ateworker.Resources
+	(*VolumeMount)(nil),                    // 14: ateworker.VolumeMount
+	(*WakeupProbe)(nil),                    // 15: ateworker.WakeupProbe
+	(*HttpGetAction)(nil),                  // 16: ateworker.HttpGetAction
+	(*RunWorkloadResponse)(nil),            // 17: ateworker.RunWorkloadResponse
+	(*CheckpointWorkloadRequest)(nil),      // 18: ateworker.CheckpointWorkloadRequest
+	(*CheckpointWorkloadResponse)(nil),     // 19: ateworker.CheckpointWorkloadResponse
+	(*SnapshotCapabilities)(nil),           // 20: ateworker.SnapshotCapabilities
+	(*RestoreWorkloadRequest)(nil),         // 21: ateworker.RestoreWorkloadRequest
+	(*RestoreWorkloadResponse)(nil),        // 22: ateworker.RestoreWorkloadResponse
+	(*GetWorkloadStatsRequest)(nil),        // 23: ateworker.GetWorkloadStatsRequest
+	(*WorkloadStatsSample)(nil),            // 24: ateworker.WorkloadStatsSample
+	(*GetWorkloadStatsResponse)(nil),       // 25: ateworker.GetWorkloadStatsResponse
+	(*GetActiveWorkloadStatsRequest)(nil),  // 26: ateworker.GetActiveWorkloadStatsRequest
+	(*GetActiveWorkloadStatsResponse)(nil), // 27: ateworker.GetActiveWorkloadStatsResponse
+	(*Exec)(nil),                           // 28: ateworker.Exec
+	(*CreateExecRequest)(nil),              // 29: ateworker.CreateExecRequest
+	(*CreateExecResponse)(nil),             // 30: ateworker.CreateExecResponse
+	(*ReadExecOutputRequest)(nil),          // 31: ateworker.ReadExecOutputRequest
+	(*ReadExecOutputResponse)(nil),         // 32: ateworker.ReadExecOutputResponse
+	(*ExecOutputChunk)(nil),                // 33: ateworker.ExecOutputChunk
+	(*WriteExecInputRequest)(nil),          // 34: ateworker.WriteExecInputRequest
+	(*ExecInputTarget)(nil),                // 35: ateworker.ExecInputTarget
+	(*ExecInputChunk)(nil),                 // 36: ateworker.ExecInputChunk
+	(*WriteExecInputResponse)(nil),         // 37: ateworker.WriteExecInputResponse
+	(*WaitExecRequest)(nil),                // 38: ateworker.WaitExecRequest
+	(*WaitExecResponse)(nil),               // 39: ateworker.WaitExecResponse
+	(*SignalExecRequest)(nil),              // 40: ateworker.SignalExecRequest
+	(*SignalExecResponse)(nil),             // 41: ateworker.SignalExecResponse
+	nil,                                    // 42: ateworker.RunWorkloadRequest.RuntimeAssetPathsEntry
+	nil,                                    // 43: ateworker.RestoreWorkloadRequest.RuntimeAssetPathsEntry
+	(*timestamppb.Timestamp)(nil),          // 44: google.protobuf.Timestamp
 }
 var file_internal_proto_ateworkerpb_ateworker_proto_depIdxs = []int32{
-	7,  // 0: ateworker.TerminateWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
-	2,  // 1: ateworker.TerminateWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
-	7,  // 2: ateworker.RunWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
-	27, // 3: ateworker.RunWorkloadRequest.runtime_asset_paths:type_name -> ateworker.RunWorkloadRequest.RuntimeAssetPathsEntry
-	6,  // 4: ateworker.RunWorkloadRequest.egress_gateway:type_name -> ateworker.EgressGateway
-	11, // 5: ateworker.RunWorkloadRequest.resources:type_name -> ateworker.ResourceRequirements
-	2,  // 6: ateworker.RunWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
-	8,  // 7: ateworker.WorkloadSpec.containers:type_name -> ateworker.Container
-	14, // 8: ateworker.Container.wakeup_probe:type_name -> ateworker.WakeupProbe
-	13, // 9: ateworker.Container.durable_dir_volume_mounts:type_name -> ateworker.VolumeMount
-	13, // 10: ateworker.Container.external_volume_mounts:type_name -> ateworker.VolumeMount
-	13, // 11: ateworker.Container.system_info_volume_mounts:type_name -> ateworker.VolumeMount
-	13, // 12: ateworker.Container.image_volume_mounts:type_name -> ateworker.VolumeMount
-	9,  // 13: ateworker.Container.container_spec:type_name -> ateworker.ContainerSpec
-	11, // 14: ateworker.ContainerSpec.resources:type_name -> ateworker.ResourceRequirements
-	10, // 15: ateworker.ContainerSpec.user:type_name -> ateworker.ProcessUser
-	12, // 16: ateworker.ResourceRequirements.limits:type_name -> ateworker.Resources
-	15, // 17: ateworker.WakeupProbe.http_get:type_name -> ateworker.HttpGetAction
-	7,  // 18: ateworker.CheckpointWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
+	8,  // 0: ateworker.TerminateWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
+	3,  // 1: ateworker.TerminateWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
+	8,  // 2: ateworker.RunWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
+	42, // 3: ateworker.RunWorkloadRequest.runtime_asset_paths:type_name -> ateworker.RunWorkloadRequest.RuntimeAssetPathsEntry
+	7,  // 4: ateworker.RunWorkloadRequest.egress_gateway:type_name -> ateworker.EgressGateway
+	12, // 5: ateworker.RunWorkloadRequest.resources:type_name -> ateworker.ResourceRequirements
+	3,  // 6: ateworker.RunWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
+	9,  // 7: ateworker.WorkloadSpec.containers:type_name -> ateworker.Container
+	15, // 8: ateworker.Container.wakeup_probe:type_name -> ateworker.WakeupProbe
+	14, // 9: ateworker.Container.durable_dir_volume_mounts:type_name -> ateworker.VolumeMount
+	14, // 10: ateworker.Container.external_volume_mounts:type_name -> ateworker.VolumeMount
+	14, // 11: ateworker.Container.system_info_volume_mounts:type_name -> ateworker.VolumeMount
+	14, // 12: ateworker.Container.image_volume_mounts:type_name -> ateworker.VolumeMount
+	10, // 13: ateworker.Container.container_spec:type_name -> ateworker.ContainerSpec
+	12, // 14: ateworker.ContainerSpec.resources:type_name -> ateworker.ResourceRequirements
+	11, // 15: ateworker.ContainerSpec.user:type_name -> ateworker.ProcessUser
+	13, // 16: ateworker.ResourceRequirements.limits:type_name -> ateworker.Resources
+	16, // 17: ateworker.WakeupProbe.http_get:type_name -> ateworker.HttpGetAction
+	8,  // 18: ateworker.CheckpointWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
 	0,  // 19: ateworker.CheckpointWorkloadRequest.fidelity:type_name -> ateworker.SnapshotFidelity
-	2,  // 20: ateworker.CheckpointWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
-	19, // 21: ateworker.CheckpointWorkloadResponse.capabilities:type_name -> ateworker.SnapshotCapabilities
-	7,  // 22: ateworker.RestoreWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
-	28, // 23: ateworker.RestoreWorkloadRequest.runtime_asset_paths:type_name -> ateworker.RestoreWorkloadRequest.RuntimeAssetPathsEntry
+	3,  // 20: ateworker.CheckpointWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
+	20, // 21: ateworker.CheckpointWorkloadResponse.capabilities:type_name -> ateworker.SnapshotCapabilities
+	8,  // 22: ateworker.RestoreWorkloadRequest.spec:type_name -> ateworker.WorkloadSpec
+	43, // 23: ateworker.RestoreWorkloadRequest.runtime_asset_paths:type_name -> ateworker.RestoreWorkloadRequest.RuntimeAssetPathsEntry
 	0,  // 24: ateworker.RestoreWorkloadRequest.fidelity:type_name -> ateworker.SnapshotFidelity
-	6,  // 25: ateworker.RestoreWorkloadRequest.egress_gateway:type_name -> ateworker.EgressGateway
-	11, // 26: ateworker.RestoreWorkloadRequest.resources:type_name -> ateworker.ResourceRequirements
-	2,  // 27: ateworker.RestoreWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
+	7,  // 25: ateworker.RestoreWorkloadRequest.egress_gateway:type_name -> ateworker.EgressGateway
+	12, // 26: ateworker.RestoreWorkloadRequest.resources:type_name -> ateworker.ResourceRequirements
+	3,  // 27: ateworker.RestoreWorkloadRequest.actor_dirs:type_name -> ateworker.ActorDirs
 	1,  // 28: ateworker.WorkloadStatsSample.source:type_name -> ateworker.StatsSource
-	23, // 29: ateworker.GetWorkloadStatsResponse.sample:type_name -> ateworker.WorkloadStatsSample
-	23, // 30: ateworker.GetActiveWorkloadStatsResponse.samples:type_name -> ateworker.WorkloadStatsSample
-	5,  // 31: ateworker.Worker.RunWorkload:input_type -> ateworker.RunWorkloadRequest
-	17, // 32: ateworker.Worker.CheckpointWorkload:input_type -> ateworker.CheckpointWorkloadRequest
-	20, // 33: ateworker.Worker.RestoreWorkload:input_type -> ateworker.RestoreWorkloadRequest
-	22, // 34: ateworker.Worker.GetWorkloadStats:input_type -> ateworker.GetWorkloadStatsRequest
-	25, // 35: ateworker.Worker.GetActiveWorkloadStats:input_type -> ateworker.GetActiveWorkloadStatsRequest
-	3,  // 36: ateworker.Worker.TerminateWorkload:input_type -> ateworker.TerminateWorkloadRequest
-	16, // 37: ateworker.Worker.RunWorkload:output_type -> ateworker.RunWorkloadResponse
-	18, // 38: ateworker.Worker.CheckpointWorkload:output_type -> ateworker.CheckpointWorkloadResponse
-	21, // 39: ateworker.Worker.RestoreWorkload:output_type -> ateworker.RestoreWorkloadResponse
-	24, // 40: ateworker.Worker.GetWorkloadStats:output_type -> ateworker.GetWorkloadStatsResponse
-	26, // 41: ateworker.Worker.GetActiveWorkloadStats:output_type -> ateworker.GetActiveWorkloadStatsResponse
-	4,  // 42: ateworker.Worker.TerminateWorkload:output_type -> ateworker.TerminateWorkloadResponse
-	37, // [37:43] is the sub-list for method output_type
-	31, // [31:37] is the sub-list for method input_type
-	31, // [31:31] is the sub-list for extension type_name
-	31, // [31:31] is the sub-list for extension extendee
-	0,  // [0:31] is the sub-list for field type_name
+	24, // 29: ateworker.GetWorkloadStatsResponse.sample:type_name -> ateworker.WorkloadStatsSample
+	24, // 30: ateworker.GetActiveWorkloadStatsResponse.samples:type_name -> ateworker.WorkloadStatsSample
+	44, // 31: ateworker.Exec.create_time:type_name -> google.protobuf.Timestamp
+	28, // 32: ateworker.CreateExecResponse.exec:type_name -> ateworker.Exec
+	33, // 33: ateworker.ReadExecOutputResponse.stdout:type_name -> ateworker.ExecOutputChunk
+	33, // 34: ateworker.ReadExecOutputResponse.stderr:type_name -> ateworker.ExecOutputChunk
+	35, // 35: ateworker.WriteExecInputRequest.target:type_name -> ateworker.ExecInputTarget
+	36, // 36: ateworker.WriteExecInputRequest.stdin:type_name -> ateworker.ExecInputChunk
+	28, // 37: ateworker.WaitExecResponse.exec:type_name -> ateworker.Exec
+	2,  // 38: ateworker.SignalExecRequest.signal:type_name -> ateworker.ExecSignal
+	6,  // 39: ateworker.Worker.RunWorkload:input_type -> ateworker.RunWorkloadRequest
+	18, // 40: ateworker.Worker.CheckpointWorkload:input_type -> ateworker.CheckpointWorkloadRequest
+	21, // 41: ateworker.Worker.RestoreWorkload:input_type -> ateworker.RestoreWorkloadRequest
+	23, // 42: ateworker.Worker.GetWorkloadStats:input_type -> ateworker.GetWorkloadStatsRequest
+	26, // 43: ateworker.Worker.GetActiveWorkloadStats:input_type -> ateworker.GetActiveWorkloadStatsRequest
+	4,  // 44: ateworker.Worker.TerminateWorkload:input_type -> ateworker.TerminateWorkloadRequest
+	29, // 45: ateworker.Worker.CreateExec:input_type -> ateworker.CreateExecRequest
+	31, // 46: ateworker.Worker.ReadExecOutput:input_type -> ateworker.ReadExecOutputRequest
+	34, // 47: ateworker.Worker.WriteExecInput:input_type -> ateworker.WriteExecInputRequest
+	38, // 48: ateworker.Worker.WaitExec:input_type -> ateworker.WaitExecRequest
+	40, // 49: ateworker.Worker.SignalExec:input_type -> ateworker.SignalExecRequest
+	17, // 50: ateworker.Worker.RunWorkload:output_type -> ateworker.RunWorkloadResponse
+	19, // 51: ateworker.Worker.CheckpointWorkload:output_type -> ateworker.CheckpointWorkloadResponse
+	22, // 52: ateworker.Worker.RestoreWorkload:output_type -> ateworker.RestoreWorkloadResponse
+	25, // 53: ateworker.Worker.GetWorkloadStats:output_type -> ateworker.GetWorkloadStatsResponse
+	27, // 54: ateworker.Worker.GetActiveWorkloadStats:output_type -> ateworker.GetActiveWorkloadStatsResponse
+	5,  // 55: ateworker.Worker.TerminateWorkload:output_type -> ateworker.TerminateWorkloadResponse
+	30, // 56: ateworker.Worker.CreateExec:output_type -> ateworker.CreateExecResponse
+	32, // 57: ateworker.Worker.ReadExecOutput:output_type -> ateworker.ReadExecOutputResponse
+	37, // 58: ateworker.Worker.WriteExecInput:output_type -> ateworker.WriteExecInputResponse
+	39, // 59: ateworker.Worker.WaitExec:output_type -> ateworker.WaitExecResponse
+	41, // 60: ateworker.Worker.SignalExec:output_type -> ateworker.SignalExecResponse
+	50, // [50:61] is the sub-list for method output_type
+	39, // [39:50] is the sub-list for method input_type
+	39, // [39:39] is the sub-list for extension type_name
+	39, // [39:39] is the sub-list for extension extendee
+	0,  // [0:39] is the sub-list for field type_name
 }
 
 func init() { file_internal_proto_ateworkerpb_ateworker_proto_init() }
@@ -2501,13 +3447,15 @@ func file_internal_proto_ateworkerpb_ateworker_proto_init() {
 	}
 	file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[3].OneofWrappers = []any{}
 	file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[18].OneofWrappers = []any{}
+	file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[25].OneofWrappers = []any{}
+	file_internal_proto_ateworkerpb_ateworker_proto_msgTypes[28].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_proto_ateworkerpb_ateworker_proto_rawDesc), len(file_internal_proto_ateworkerpb_ateworker_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   27,
+			NumEnums:      3,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

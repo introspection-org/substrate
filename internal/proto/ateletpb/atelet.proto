@@ -532,6 +532,28 @@ service Atelet {
   // Terminate tells atelet to terminate/kill any running workload for an actor,
   // unmount its volumes, and clean up actor state on the node.
   rpc Terminate(TerminateRequest) returns (TerminateResponse) {}
+
+  // The exec RPCs run a command in a container of an actor that a worker on
+  // this node executes. atelet relays each to that worker and answers with
+  // the worker's result and status code. They do not wait for a Run, Restore,
+  // Checkpoint, or Terminate of the actor.
+
+  // CreateExec starts a command and returns once it is started.
+  rpc CreateExec(CreateExecRequest) returns (CreateExecResponse) {}
+
+  // ReadExecOutput streams what the command writes to stdout and stderr until
+  // both end.
+  rpc ReadExecOutput(ReadExecOutputRequest) returns (stream ReadExecOutputResponse) {}
+
+  // WriteExecInput writes to the command's stdin. The first frame names the
+  // exec, and every later frame carries bytes.
+  rpc WriteExecInput(stream WriteExecInputRequest) returns (WriteExecInputResponse) {}
+
+  // WaitExec blocks until the command exits.
+  rpc WaitExec(WaitExecRequest) returns (WaitExecResponse) {}
+
+  // SignalExec sends a signal to the command.
+  rpc SignalExec(SignalExecRequest) returns (SignalExecResponse) {}
 }
 
 message TerminateRequest {
@@ -1383,4 +1405,142 @@ message DetachActorResponse {
   // latest_durable is its latest snapshot. Once detached and reported, atelet
   // forgets the actor, so calling DetachActor again returns an empty state.
   ActorSnapshotState state = 1;
+}
+
+// ExecRef names an exec of an actor that a worker on this node executes.
+message ExecRef {
+  // The UID of the worker pod whose worker hosts the actor.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string worker_pod_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 2;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 3;
+}
+
+// Exec is a command started in a running actor.
+message Exec {
+  string exec_id = 1;
+  google.protobuf.Timestamp create_time = 2;
+  // Set once the command exited.
+  optional int32 exit_code = 3;
+}
+
+message CreateExecRequest {
+  // +k8s:required
+  ExecRef exec = 1;
+
+  // Defaults to the workload's first container.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string container = 2;
+
+  // argv. The first element is the program.
+  //
+  // +k8s:required
+  // +k8s:minItems=1
+  // +k8s:maxItems=64 # matches ateapi.ExecSpec.command
+  // +k8s:listType=atomic
+  // +k8s:eachVal=+k8s:maxLength=4096
+  repeated string command = 3;
+
+  // Added to the container's environment, replacing variables with the same
+  // name.
+  //
+  // +k8s:optional
+  // +k8s:maxItems=32 # matches ateapi.ExecSpec.env
+  // +k8s:listType=map
+  // +k8s:listMapKey=name
+  repeated EnvVar env = 4;
+}
+
+message CreateExecResponse {
+  Exec exec = 1;
+}
+
+message ReadExecOutputRequest {
+  // +k8s:required
+  ExecRef exec = 1;
+
+  // Where to start in stdout. Unset starts at the first byte not yet sent to
+  // any reader.
+  //
+  // +k8s:optional
+  optional uint64 stdout_offset = 2;
+
+  // Where to start in stderr, as for stdout_offset.
+  //
+  // +k8s:optional
+  optional uint64 stderr_offset = 3;
+}
+
+// Exactly one field is set.
+message ReadExecOutputResponse {
+  ExecOutputChunk stdout = 1;
+  ExecOutputChunk stderr = 2;
+}
+
+// ExecOutputChunk is a piece of one output stream.
+message ExecOutputChunk {
+  // How many bytes the command wrote to the stream before data.
+  uint64 offset = 1;
+  bytes data = 2 [ debug_redact = true ];
+  // Set on the stream's last chunk.
+  bool eof = 3;
+}
+
+// Exactly one field is set. Only the first frame carries exec.
+message WriteExecInputRequest {
+  // +k8s:optional
+  // +k8s:unionMember
+  ExecRef exec = 1;
+
+  // +k8s:optional
+  // +k8s:unionMember
+  ExecInputChunk stdin = 2;
+}
+
+// +k8s:customValidation # at most 64 KiB of data, and data or eof is set
+message ExecInputChunk {
+  bytes data = 1 [ debug_redact = true ];
+
+  // Closes stdin after data. Must be the last frame.
+  bool eof = 2;
+}
+
+message WriteExecInputResponse {
+}
+
+message WaitExecRequest {
+  // +k8s:required
+  ExecRef exec = 1;
+}
+
+message WaitExecResponse {
+  Exec exec = 1;
+}
+
+enum ExecSignal {
+  EXEC_SIGNAL_UNSPECIFIED = 0;
+  EXEC_SIGNAL_KILL = 1;
+}
+
+message SignalExecRequest {
+  // +k8s:required
+  ExecRef exec = 1;
+
+  // +k8s:required
+  // +k8s:minimum=1
+  // +k8s:maximum=1 # keep this in sync with the ExecSignal enum
+  ExecSignal signal = 2;
+}
+
+message SignalExecResponse {
 }

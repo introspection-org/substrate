@@ -50,6 +50,38 @@ func NewRejectUnknownFieldsUnaryInterceptor(skip func(fullMethod string, fd prot
 	}
 }
 
+// NewRejectUnknownFieldsStreamInterceptor is
+// NewRejectUnknownFieldsUnaryInterceptor for streaming RPCs: it refuses every
+// message a stream receives that carries such a field.
+func NewRejectUnknownFieldsStreamInterceptor(skip func(fullMethod string, fd protoreflect.FieldDescriptor) bool) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		var skipField func(protoreflect.FieldDescriptor) bool
+		if skip != nil {
+			skipField = func(fd protoreflect.FieldDescriptor) bool {
+				return skip(info.FullMethod, fd)
+			}
+		}
+		return handler(srv, &rejectUnknownStream{ServerStream: ss, skip: skipField})
+	}
+}
+
+type rejectUnknownStream struct {
+	grpc.ServerStream
+	skip func(protoreflect.FieldDescriptor) bool
+}
+
+func (s *rejectUnknownStream) RecvMsg(m any) error {
+	if err := s.ServerStream.RecvMsg(m); err != nil {
+		return err
+	}
+	if msg, ok := m.(proto.Message); ok {
+		if errs := findUnknownFields(msg, s.skip); len(errs) > 0 {
+			return resources.ToAPIError(errs)
+		}
+	}
+	return nil
+}
+
 // findUnknownFields reports an error for every unknown field in m, at every
 // level of nesting, skipping fields for which skip returns true and any
 // messages nested under them. An unknown field on m itself is reported at

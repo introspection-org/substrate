@@ -439,6 +439,11 @@ const (
 	Atelet_PromoteSnapshot_FullMethodName = "/atelet.Atelet/PromoteSnapshot"
 	Atelet_DetachActor_FullMethodName     = "/atelet.Atelet/DetachActor"
 	Atelet_Terminate_FullMethodName       = "/atelet.Atelet/Terminate"
+	Atelet_CreateExec_FullMethodName      = "/atelet.Atelet/CreateExec"
+	Atelet_ReadExecOutput_FullMethodName  = "/atelet.Atelet/ReadExecOutput"
+	Atelet_WriteExecInput_FullMethodName  = "/atelet.Atelet/WriteExecInput"
+	Atelet_WaitExec_FullMethodName        = "/atelet.Atelet/WaitExec"
+	Atelet_SignalExec_FullMethodName      = "/atelet.Atelet/SignalExec"
 )
 
 // AteletClient is the client API for Atelet service.
@@ -502,6 +507,18 @@ type AteletClient interface {
 	// Terminate tells atelet to terminate/kill any running workload for an actor,
 	// unmount its volumes, and clean up actor state on the node.
 	Terminate(ctx context.Context, in *TerminateRequest, opts ...grpc.CallOption) (*TerminateResponse, error)
+	// CreateExec starts a command and returns once it is started.
+	CreateExec(ctx context.Context, in *CreateExecRequest, opts ...grpc.CallOption) (*CreateExecResponse, error)
+	// ReadExecOutput streams what the command writes to stdout and stderr until
+	// both end.
+	ReadExecOutput(ctx context.Context, in *ReadExecOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadExecOutputResponse], error)
+	// WriteExecInput writes to the command's stdin. The first frame names the
+	// exec, and every later frame carries bytes.
+	WriteExecInput(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteExecInputRequest, WriteExecInputResponse], error)
+	// WaitExec blocks until the command exits.
+	WaitExec(ctx context.Context, in *WaitExecRequest, opts ...grpc.CallOption) (*WaitExecResponse, error)
+	// SignalExec sends a signal to the command.
+	SignalExec(ctx context.Context, in *SignalExecRequest, opts ...grpc.CallOption) (*SignalExecResponse, error)
 }
 
 type ateletClient struct {
@@ -572,6 +589,68 @@ func (c *ateletClient) Terminate(ctx context.Context, in *TerminateRequest, opts
 	return out, nil
 }
 
+func (c *ateletClient) CreateExec(ctx context.Context, in *CreateExecRequest, opts ...grpc.CallOption) (*CreateExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateExecResponse)
+	err := c.cc.Invoke(ctx, Atelet_CreateExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ateletClient) ReadExecOutput(ctx context.Context, in *ReadExecOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadExecOutputResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Atelet_ServiceDesc.Streams[0], Atelet_ReadExecOutput_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ReadExecOutputRequest, ReadExecOutputResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Atelet_ReadExecOutputClient = grpc.ServerStreamingClient[ReadExecOutputResponse]
+
+func (c *ateletClient) WriteExecInput(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteExecInputRequest, WriteExecInputResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Atelet_ServiceDesc.Streams[1], Atelet_WriteExecInput_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WriteExecInputRequest, WriteExecInputResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Atelet_WriteExecInputClient = grpc.ClientStreamingClient[WriteExecInputRequest, WriteExecInputResponse]
+
+func (c *ateletClient) WaitExec(ctx context.Context, in *WaitExecRequest, opts ...grpc.CallOption) (*WaitExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WaitExecResponse)
+	err := c.cc.Invoke(ctx, Atelet_WaitExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ateletClient) SignalExec(ctx context.Context, in *SignalExecRequest, opts ...grpc.CallOption) (*SignalExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignalExecResponse)
+	err := c.cc.Invoke(ctx, Atelet_SignalExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AteletServer is the server API for Atelet service.
 // All implementations must embed UnimplementedAteletServer
 // for forward compatibility.
@@ -633,6 +712,18 @@ type AteletServer interface {
 	// Terminate tells atelet to terminate/kill any running workload for an actor,
 	// unmount its volumes, and clean up actor state on the node.
 	Terminate(context.Context, *TerminateRequest) (*TerminateResponse, error)
+	// CreateExec starts a command and returns once it is started.
+	CreateExec(context.Context, *CreateExecRequest) (*CreateExecResponse, error)
+	// ReadExecOutput streams what the command writes to stdout and stderr until
+	// both end.
+	ReadExecOutput(*ReadExecOutputRequest, grpc.ServerStreamingServer[ReadExecOutputResponse]) error
+	// WriteExecInput writes to the command's stdin. The first frame names the
+	// exec, and every later frame carries bytes.
+	WriteExecInput(grpc.ClientStreamingServer[WriteExecInputRequest, WriteExecInputResponse]) error
+	// WaitExec blocks until the command exits.
+	WaitExec(context.Context, *WaitExecRequest) (*WaitExecResponse, error)
+	// SignalExec sends a signal to the command.
+	SignalExec(context.Context, *SignalExecRequest) (*SignalExecResponse, error)
 	mustEmbedUnimplementedAteletServer()
 }
 
@@ -660,6 +751,21 @@ func (UnimplementedAteletServer) DetachActor(context.Context, *DetachActorReques
 }
 func (UnimplementedAteletServer) Terminate(context.Context, *TerminateRequest) (*TerminateResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Terminate not implemented")
+}
+func (UnimplementedAteletServer) CreateExec(context.Context, *CreateExecRequest) (*CreateExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateExec not implemented")
+}
+func (UnimplementedAteletServer) ReadExecOutput(*ReadExecOutputRequest, grpc.ServerStreamingServer[ReadExecOutputResponse]) error {
+	return status.Error(codes.Unimplemented, "method ReadExecOutput not implemented")
+}
+func (UnimplementedAteletServer) WriteExecInput(grpc.ClientStreamingServer[WriteExecInputRequest, WriteExecInputResponse]) error {
+	return status.Error(codes.Unimplemented, "method WriteExecInput not implemented")
+}
+func (UnimplementedAteletServer) WaitExec(context.Context, *WaitExecRequest) (*WaitExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WaitExec not implemented")
+}
+func (UnimplementedAteletServer) SignalExec(context.Context, *SignalExecRequest) (*SignalExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignalExec not implemented")
 }
 func (UnimplementedAteletServer) mustEmbedUnimplementedAteletServer() {}
 func (UnimplementedAteletServer) testEmbeddedByValue()                {}
@@ -790,6 +896,78 @@ func _Atelet_Terminate_Handler(srv interface{}, ctx context.Context, dec func(in
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Atelet_CreateExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AteletServer).CreateExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Atelet_CreateExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AteletServer).CreateExec(ctx, req.(*CreateExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Atelet_ReadExecOutput_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ReadExecOutputRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(AteletServer).ReadExecOutput(m, &grpc.GenericServerStream[ReadExecOutputRequest, ReadExecOutputResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Atelet_ReadExecOutputServer = grpc.ServerStreamingServer[ReadExecOutputResponse]
+
+func _Atelet_WriteExecInput_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AteletServer).WriteExecInput(&grpc.GenericServerStream[WriteExecInputRequest, WriteExecInputResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Atelet_WriteExecInputServer = grpc.ClientStreamingServer[WriteExecInputRequest, WriteExecInputResponse]
+
+func _Atelet_WaitExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WaitExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AteletServer).WaitExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Atelet_WaitExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AteletServer).WaitExec(ctx, req.(*WaitExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Atelet_SignalExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignalExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AteletServer).SignalExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Atelet_SignalExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AteletServer).SignalExec(ctx, req.(*SignalExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Atelet_ServiceDesc is the grpc.ServiceDesc for Atelet service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -821,7 +999,30 @@ var Atelet_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "Terminate",
 			Handler:    _Atelet_Terminate_Handler,
 		},
+		{
+			MethodName: "CreateExec",
+			Handler:    _Atelet_CreateExec_Handler,
+		},
+		{
+			MethodName: "WaitExec",
+			Handler:    _Atelet_WaitExec_Handler,
+		},
+		{
+			MethodName: "SignalExec",
+			Handler:    _Atelet_SignalExec_Handler,
+		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ReadExecOutput",
+			Handler:       _Atelet_ReadExecOutput_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "WriteExecInput",
+			Handler:       _Atelet_WriteExecInput_Handler,
+			ClientStreams: true,
+		},
+	},
 	Metadata: "internal/proto/ateletpb/atelet.proto",
 }

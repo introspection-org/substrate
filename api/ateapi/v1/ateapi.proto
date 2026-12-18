@@ -4109,6 +4109,279 @@ message ResourceAnnotation {
   // TODO: add a preview gate to gate a whole resource.
 }
 
+// ExecService runs commands in running Actors. An exec belongs to the Actor's
+// current activation: the Worker that executes the Actor holds it and nothing
+// stores it, so it ends when the Actor is suspended, crashes, or is deleted.
+//
+// Only Actors in the gVisor sandbox class are served.
+service ExecService {
+  // Start a command in a RUNNING Actor. It returns once the command is
+  // started, with what reads its output, writes its input and waits for it.
+  //
+  // Fails with `FAILED_PRECONDITION` when the Actor is not RUNNING; resume it
+  // first. Fails with `FAILED_PRECONDITION` when the Actor's ActorTemplate
+  // takes memory snapshots (`snapshot_config.preferred_fidelity` is `MEMORY`,
+  // the default): restoring a memory snapshot ends every command started in
+  // the Actor. Fails with `ALREADY_EXISTS` when the Actor has an exec with
+  // `exec_id`. Fails with `RESOURCE_EXHAUSTED` when the Actor has 128 execs
+  // that are running or have output that was not read; an exec that exited
+  // keeps its unread output for five minutes.
+  //
+  // A suspend ends the command: after the Actor is suspended and resumed, its
+  // execs are gone, and every call that names one fails with `NOT_FOUND`.
+  rpc CreateActorExec(CreateActorExecRequest) returns (CreateActorExecResponse) {
+    option (method) = {
+      resource : "Actor"
+      preview_gate : {name : "ActorExec"}
+    };
+  }
+
+  // Stream what a command writes to stdout and stderr, until both end.
+  //
+  // The Worker buffers 128 KiB of each stream. A reader that disconnects
+  // resumes from an offset. When the output at that offset is no longer
+  // buffered, the stream starts at the oldest buffered byte, and the chunk's
+  // offset shows the gap.
+  //
+  // An exec has one reader: a new read ends the previous one with `ABORTED`.
+  // Fails with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+  rpc ReadActorExecOutput(ReadActorExecOutputRequest) returns (stream ReadActorExecOutputResponse) {
+    option (method) = {
+      resource : "Actor"
+      preview_gate : {name : "ActorExec"}
+    };
+  }
+
+  // Write to a command's stdin. The first frame names the exec, and every
+  // later frame carries bytes.
+  //
+  // An exec has one writer: a second write fails with `ABORTED` while the
+  // first is open. Fails with `FAILED_PRECONDITION` when stdin is closed, and
+  // with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+  rpc WriteActorExecInput(stream WriteActorExecInputRequest) returns (WriteActorExecInputResponse) {
+    option (method) = {
+      resource : "Actor"
+      preview_gate : {name : "ActorExec"}
+    };
+  }
+
+  // Wait for a command to exit, and return at once when it already has.
+  // ate-api-server ends a unary RPC after 10 minutes, so call it again on
+  // `DEADLINE_EXCEEDED`.
+  //
+  // Fails with `NOT_FOUND` when the Actor is not RUNNING or has no such exec,
+  // which includes an Actor suspended while the command ran.
+  rpc WaitActorExec(WaitActorExecRequest) returns (WaitActorExecResponse) {
+    option (method) = {
+      resource : "Actor"
+      preview_gate : {name : "ActorExec"}
+    };
+  }
+
+  // Send a signal to a command. It returns once the signal is sent; use
+  // WaitActorExec to observe the exit.
+  //
+  // Fails with `FAILED_PRECONDITION` when the command already exited, and
+  // with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+  rpc SignalActorExec(SignalActorExecRequest) returns (SignalActorExecResponse) {
+    option (method) = {
+      resource : "Actor"
+      preview_gate : {name : "ActorExec"}
+    };
+  }
+}
+
+// ExecSpec is the command an exec runs.
+message ExecSpec {
+  // The container to run the command in. Defaults to the first container of
+  // the Actor's template.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string container = 1;
+
+  // argv. The first element is the program.
+  //
+  // +k8s:required
+  // +k8s:minItems=1
+  // +k8s:maxItems=64
+  // +k8s:listType=atomic
+  // +k8s:eachVal=+k8s:maxLength=4096
+  repeated string command = 2;
+
+  // Added to the container's environment, replacing variables with the same
+  // name.
+  //
+  // +k8s:optional
+  // +k8s:maxItems=32
+  // +k8s:listType=map
+  // +k8s:listMapKey=name
+  repeated EnvVar env = 4;
+}
+
+// Exec is a command started in a running Actor.
+message Exec {
+  // The ID the client gave the exec.
+  string exec_id = 1;
+
+  // When the Worker started the command.
+  google.protobuf.Timestamp create_time = 2;
+
+  ExecStatus status = 4;
+}
+
+enum ExecState {
+  EXEC_STATE_UNSPECIFIED = 0;
+  // The command runs.
+  EXEC_STATE_RUNNING = 1;
+  // The command exited.
+  EXEC_STATE_EXITED = 2;
+}
+
+message ExecStatus {
+  ExecState state = 1;
+
+  // Set once state is EXITED: the command's exit status, or 128 plus the
+  // number of the signal that ended it.
+  optional int32 exit_code = 2;
+}
+
+message CreateActorExecRequest {
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // The client picks the ID, so that a create it repeats after a lost
+  // response fails with `ALREADY_EXISTS` in place of running the command
+  // twice.
+  //
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+
+  // +k8s:required
+  ExecSpec spec = 3;
+}
+
+message CreateActorExecResponse {
+  Exec exec = 1;
+}
+
+message ReadActorExecOutputRequest {
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+
+  // Where to start in stdout. Omit it to start at the first byte not yet sent
+  // to any reader. To resume after a disconnect, pass the offset after the
+  // last byte received.
+  //
+  // +k8s:optional
+  optional uint64 stdout_offset = 3;
+
+  // Where to start in stderr, as for stdout_offset.
+  //
+  // +k8s:optional
+  optional uint64 stderr_offset = 4;
+}
+
+// Exactly one field is set.
+message ReadActorExecOutputResponse {
+  // +k8s:optional
+  // +k8s:unionMember
+  ActorExecOutputChunk stdout = 1;
+
+  // +k8s:optional
+  // +k8s:unionMember
+  ActorExecOutputChunk stderr = 2;
+}
+
+// ActorExecOutputChunk is a piece of one output stream.
+message ActorExecOutputChunk {
+  // How many bytes the command wrote to the stream before data.
+  uint64 offset = 1;
+
+  bytes data = 2 [ debug_redact = true ];
+
+  // Set on the stream's last chunk.
+  bool eof = 3;
+}
+
+// Exactly one field is set. Only the first frame carries target.
+message WriteActorExecInputRequest {
+  // +k8s:optional
+  // +k8s:unionMember
+  ActorExecInputTarget target = 1;
+
+  // +k8s:optional
+  // +k8s:unionMember
+  ActorExecInputChunk stdin = 2;
+}
+
+// +k8s:customValidation # at most 64 KiB of data, and data or eof is set
+message ActorExecInputChunk {
+  // At most 64 KiB.
+  bytes data = 1 [ debug_redact = true ];
+
+  // Closes stdin after data. Must be the last frame.
+  bool eof = 2;
+}
+
+message ActorExecInputTarget {
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+}
+
+message WriteActorExecInputResponse {
+}
+
+message WaitActorExecRequest {
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+}
+
+message WaitActorExecResponse {
+  Exec exec = 1;
+}
+
+message SignalActorExecRequest {
+  // +k8s:required
+  // +k8s:subfield(atespace)=+k8s:required
+  ObjectRef actor = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+
+  // +k8s:required
+  // +k8s:minimum=1
+  // +k8s:maximum=1 # keep this in sync with the ExecSignal enum
+  ExecSignal signal = 3;
+}
+
+enum ExecSignal {
+  EXEC_SIGNAL_UNSPECIFIED = 0;
+  // SIGKILL.
+  EXEC_SIGNAL_KILL = 1;
+}
+
+message SignalActorExecResponse {
+}
+
 // Scope is whether a top-level resource belongs to an atespace.
 enum Scope {
   // The scope is not set.

@@ -271,6 +271,52 @@ func (UploadMode) EnumDescriptor() ([]byte, []int) {
 	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{3}
 }
 
+type ExecSignal int32
+
+const (
+	ExecSignal_EXEC_SIGNAL_UNSPECIFIED ExecSignal = 0
+	ExecSignal_EXEC_SIGNAL_KILL        ExecSignal = 1
+)
+
+// Enum value maps for ExecSignal.
+var (
+	ExecSignal_name = map[int32]string{
+		0: "EXEC_SIGNAL_UNSPECIFIED",
+		1: "EXEC_SIGNAL_KILL",
+	}
+	ExecSignal_value = map[string]int32{
+		"EXEC_SIGNAL_UNSPECIFIED": 0,
+		"EXEC_SIGNAL_KILL":        1,
+	}
+)
+
+func (x ExecSignal) Enum() *ExecSignal {
+	p := new(ExecSignal)
+	*p = x
+	return p
+}
+
+func (x ExecSignal) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ExecSignal) Descriptor() protoreflect.EnumDescriptor {
+	return file_internal_proto_ateletpb_atelet_proto_enumTypes[4].Descriptor()
+}
+
+func (ExecSignal) Type() protoreflect.EnumType {
+	return &file_internal_proto_ateletpb_atelet_proto_enumTypes[4]
+}
+
+func (x ExecSignal) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ExecSignal.Descriptor instead.
+func (ExecSignal) EnumDescriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{4}
+}
+
 type AcquireWorkerEpochRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -4652,6 +4698,780 @@ func (x *DetachActorResponse) GetState() *ActorSnapshotState {
 	return nil
 }
 
+// ExecRef names an exec of an actor that a worker on this node executes.
+type ExecRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The UID of the worker pod whose worker hosts the actor.
+	//
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	WorkerPodUid string `protobuf:"bytes,1,opt,name=worker_pod_uid,json=workerPodUid,proto3" json:"worker_pod_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ActorUid string `protobuf:"bytes,2,opt,name=actor_uid,json=actorUid,proto3" json:"actor_uid,omitempty"`
+	// +k8s:required
+	// +k8s:format=k8s-uuid
+	ExecId        string `protobuf:"bytes,3,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecRef) Reset() {
+	*x = ExecRef{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[65]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecRef) ProtoMessage() {}
+
+func (x *ExecRef) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[65]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecRef.ProtoReflect.Descriptor instead.
+func (*ExecRef) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{65}
+}
+
+func (x *ExecRef) GetWorkerPodUid() string {
+	if x != nil {
+		return x.WorkerPodUid
+	}
+	return ""
+}
+
+func (x *ExecRef) GetActorUid() string {
+	if x != nil {
+		return x.ActorUid
+	}
+	return ""
+}
+
+func (x *ExecRef) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+// Exec is a command started in a running actor.
+type Exec struct {
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	ExecId     string                 `protobuf:"bytes,1,opt,name=exec_id,json=execId,proto3" json:"exec_id,omitempty"`
+	CreateTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
+	// Set once the command exited.
+	ExitCode      *int32 `protobuf:"varint,3,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Exec) Reset() {
+	*x = Exec{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[66]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Exec) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Exec) ProtoMessage() {}
+
+func (x *Exec) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[66]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Exec.ProtoReflect.Descriptor instead.
+func (*Exec) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{66}
+}
+
+func (x *Exec) GetExecId() string {
+	if x != nil {
+		return x.ExecId
+	}
+	return ""
+}
+
+func (x *Exec) GetCreateTime() *timestamppb.Timestamp {
+	if x != nil {
+		return x.CreateTime
+	}
+	return nil
+}
+
+func (x *Exec) GetExitCode() int32 {
+	if x != nil && x.ExitCode != nil {
+		return *x.ExitCode
+	}
+	return 0
+}
+
+type CreateExecRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	Exec *ExecRef `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	// Defaults to the workload's first container.
+	//
+	// +k8s:optional
+	// +k8s:format=k8s-short-name
+	Container string `protobuf:"bytes,2,opt,name=container,proto3" json:"container,omitempty"`
+	// argv. The first element is the program.
+	//
+	// +k8s:required
+	// +k8s:minItems=1
+	// +k8s:maxItems=64 # matches ateapi.ExecSpec.command
+	// +k8s:listType=atomic
+	// +k8s:eachVal=+k8s:maxLength=4096
+	Command []string `protobuf:"bytes,3,rep,name=command,proto3" json:"command,omitempty"`
+	// Added to the container's environment, replacing variables with the same
+	// name.
+	//
+	// +k8s:optional
+	// +k8s:maxItems=32 # matches ateapi.ExecSpec.env
+	// +k8s:listType=map
+	// +k8s:listMapKey=name
+	Env           []*EnvVar `protobuf:"bytes,4,rep,name=env,proto3" json:"env,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateExecRequest) Reset() {
+	*x = CreateExecRequest{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[67]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateExecRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateExecRequest) ProtoMessage() {}
+
+func (x *CreateExecRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[67]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateExecRequest.ProtoReflect.Descriptor instead.
+func (*CreateExecRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{67}
+}
+
+func (x *CreateExecRequest) GetExec() *ExecRef {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+func (x *CreateExecRequest) GetContainer() string {
+	if x != nil {
+		return x.Container
+	}
+	return ""
+}
+
+func (x *CreateExecRequest) GetCommand() []string {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *CreateExecRequest) GetEnv() []*EnvVar {
+	if x != nil {
+		return x.Env
+	}
+	return nil
+}
+
+type CreateExecResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Exec          *Exec                  `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CreateExecResponse) Reset() {
+	*x = CreateExecResponse{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[68]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CreateExecResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CreateExecResponse) ProtoMessage() {}
+
+func (x *CreateExecResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[68]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CreateExecResponse.ProtoReflect.Descriptor instead.
+func (*CreateExecResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{68}
+}
+
+func (x *CreateExecResponse) GetExec() *Exec {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+type ReadExecOutputRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	Exec *ExecRef `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	// Where to start in stdout. Unset starts at the first byte not yet sent to
+	// any reader.
+	//
+	// +k8s:optional
+	StdoutOffset *uint64 `protobuf:"varint,2,opt,name=stdout_offset,json=stdoutOffset,proto3,oneof" json:"stdout_offset,omitempty"`
+	// Where to start in stderr, as for stdout_offset.
+	//
+	// +k8s:optional
+	StderrOffset  *uint64 `protobuf:"varint,3,opt,name=stderr_offset,json=stderrOffset,proto3,oneof" json:"stderr_offset,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadExecOutputRequest) Reset() {
+	*x = ReadExecOutputRequest{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[69]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadExecOutputRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadExecOutputRequest) ProtoMessage() {}
+
+func (x *ReadExecOutputRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[69]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadExecOutputRequest.ProtoReflect.Descriptor instead.
+func (*ReadExecOutputRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{69}
+}
+
+func (x *ReadExecOutputRequest) GetExec() *ExecRef {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+func (x *ReadExecOutputRequest) GetStdoutOffset() uint64 {
+	if x != nil && x.StdoutOffset != nil {
+		return *x.StdoutOffset
+	}
+	return 0
+}
+
+func (x *ReadExecOutputRequest) GetStderrOffset() uint64 {
+	if x != nil && x.StderrOffset != nil {
+		return *x.StderrOffset
+	}
+	return 0
+}
+
+// Exactly one field is set.
+type ReadExecOutputResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Stdout        *ExecOutputChunk       `protobuf:"bytes,1,opt,name=stdout,proto3" json:"stdout,omitempty"`
+	Stderr        *ExecOutputChunk       `protobuf:"bytes,2,opt,name=stderr,proto3" json:"stderr,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReadExecOutputResponse) Reset() {
+	*x = ReadExecOutputResponse{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[70]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReadExecOutputResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReadExecOutputResponse) ProtoMessage() {}
+
+func (x *ReadExecOutputResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[70]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReadExecOutputResponse.ProtoReflect.Descriptor instead.
+func (*ReadExecOutputResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{70}
+}
+
+func (x *ReadExecOutputResponse) GetStdout() *ExecOutputChunk {
+	if x != nil {
+		return x.Stdout
+	}
+	return nil
+}
+
+func (x *ReadExecOutputResponse) GetStderr() *ExecOutputChunk {
+	if x != nil {
+		return x.Stderr
+	}
+	return nil
+}
+
+// ExecOutputChunk is a piece of one output stream.
+type ExecOutputChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many bytes the command wrote to the stream before data.
+	Offset uint64 `protobuf:"varint,1,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data   []byte `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	// Set on the stream's last chunk.
+	Eof           bool `protobuf:"varint,3,opt,name=eof,proto3" json:"eof,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecOutputChunk) Reset() {
+	*x = ExecOutputChunk{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[71]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecOutputChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecOutputChunk) ProtoMessage() {}
+
+func (x *ExecOutputChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[71]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecOutputChunk.ProtoReflect.Descriptor instead.
+func (*ExecOutputChunk) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{71}
+}
+
+func (x *ExecOutputChunk) GetOffset() uint64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *ExecOutputChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ExecOutputChunk) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+// Exactly one field is set. Only the first frame carries exec.
+type WriteExecInputRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:optional
+	// +k8s:unionMember
+	Exec *ExecRef `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	// +k8s:optional
+	// +k8s:unionMember
+	Stdin         *ExecInputChunk `protobuf:"bytes,2,opt,name=stdin,proto3" json:"stdin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteExecInputRequest) Reset() {
+	*x = WriteExecInputRequest{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[72]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteExecInputRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteExecInputRequest) ProtoMessage() {}
+
+func (x *WriteExecInputRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[72]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteExecInputRequest.ProtoReflect.Descriptor instead.
+func (*WriteExecInputRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{72}
+}
+
+func (x *WriteExecInputRequest) GetExec() *ExecRef {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+func (x *WriteExecInputRequest) GetStdin() *ExecInputChunk {
+	if x != nil {
+		return x.Stdin
+	}
+	return nil
+}
+
+// +k8s:customValidation # at most 64 KiB of data, and data or eof is set
+type ExecInputChunk struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Data  []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	// Closes stdin after data. Must be the last frame.
+	Eof           bool `protobuf:"varint,2,opt,name=eof,proto3" json:"eof,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ExecInputChunk) Reset() {
+	*x = ExecInputChunk{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[73]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecInputChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecInputChunk) ProtoMessage() {}
+
+func (x *ExecInputChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[73]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecInputChunk.ProtoReflect.Descriptor instead.
+func (*ExecInputChunk) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{73}
+}
+
+func (x *ExecInputChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *ExecInputChunk) GetEof() bool {
+	if x != nil {
+		return x.Eof
+	}
+	return false
+}
+
+type WriteExecInputResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WriteExecInputResponse) Reset() {
+	*x = WriteExecInputResponse{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[74]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WriteExecInputResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WriteExecInputResponse) ProtoMessage() {}
+
+func (x *WriteExecInputResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[74]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WriteExecInputResponse.ProtoReflect.Descriptor instead.
+func (*WriteExecInputResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{74}
+}
+
+type WaitExecRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	Exec          *ExecRef `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WaitExecRequest) Reset() {
+	*x = WaitExecRequest{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[75]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WaitExecRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WaitExecRequest) ProtoMessage() {}
+
+func (x *WaitExecRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[75]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WaitExecRequest.ProtoReflect.Descriptor instead.
+func (*WaitExecRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{75}
+}
+
+func (x *WaitExecRequest) GetExec() *ExecRef {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+type WaitExecResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Exec          *Exec                  `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WaitExecResponse) Reset() {
+	*x = WaitExecResponse{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[76]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WaitExecResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WaitExecResponse) ProtoMessage() {}
+
+func (x *WaitExecResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[76]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WaitExecResponse.ProtoReflect.Descriptor instead.
+func (*WaitExecResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{76}
+}
+
+func (x *WaitExecResponse) GetExec() *Exec {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+type SignalExecRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// +k8s:required
+	Exec *ExecRef `protobuf:"bytes,1,opt,name=exec,proto3" json:"exec,omitempty"`
+	// +k8s:required
+	// +k8s:minimum=1
+	// +k8s:maximum=1 # keep this in sync with the ExecSignal enum
+	Signal        ExecSignal `protobuf:"varint,2,opt,name=signal,proto3,enum=atelet.ExecSignal" json:"signal,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignalExecRequest) Reset() {
+	*x = SignalExecRequest{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[77]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignalExecRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignalExecRequest) ProtoMessage() {}
+
+func (x *SignalExecRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[77]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignalExecRequest.ProtoReflect.Descriptor instead.
+func (*SignalExecRequest) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{77}
+}
+
+func (x *SignalExecRequest) GetExec() *ExecRef {
+	if x != nil {
+		return x.Exec
+	}
+	return nil
+}
+
+func (x *SignalExecRequest) GetSignal() ExecSignal {
+	if x != nil {
+		return x.Signal
+	}
+	return ExecSignal_EXEC_SIGNAL_UNSPECIFIED
+}
+
+type SignalExecResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SignalExecResponse) Reset() {
+	*x = SignalExecResponse{}
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[78]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SignalExecResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SignalExecResponse) ProtoMessage() {}
+
+func (x *SignalExecResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_proto_ateletpb_atelet_proto_msgTypes[78]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SignalExecResponse.ProtoReflect.Descriptor instead.
+func (*SignalExecResponse) Descriptor() ([]byte, []int) {
+	return file_internal_proto_ateletpb_atelet_proto_rawDescGZIP(), []int{78}
+}
+
 var File_internal_proto_ateletpb_atelet_proto protoreflect.FileDescriptor
 
 const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
@@ -4921,7 +5741,53 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"actor_name\x18\x02 \x01(\tR\tactorName\x12\x1b\n" +
 	"\tactor_uid\x18\x03 \x01(\tR\bactorUid\"G\n" +
 	"\x13DetachActorResponse\x120\n" +
-	"\x05state\x18\x01 \x01(\v2\x1a.atelet.ActorSnapshotStateR\x05state*\x9a\x01\n" +
+	"\x05state\x18\x01 \x01(\v2\x1a.atelet.ActorSnapshotStateR\x05state\"e\n" +
+	"\aExecRef\x12$\n" +
+	"\x0eworker_pod_uid\x18\x01 \x01(\tR\fworkerPodUid\x12\x1b\n" +
+	"\tactor_uid\x18\x02 \x01(\tR\bactorUid\x12\x17\n" +
+	"\aexec_id\x18\x03 \x01(\tR\x06execId\"\x8c\x01\n" +
+	"\x04Exec\x12\x17\n" +
+	"\aexec_id\x18\x01 \x01(\tR\x06execId\x12;\n" +
+	"\vcreate_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"createTime\x12 \n" +
+	"\texit_code\x18\x03 \x01(\x05H\x00R\bexitCode\x88\x01\x01B\f\n" +
+	"\n" +
+	"_exit_code\"\x92\x01\n" +
+	"\x11CreateExecRequest\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.atelet.ExecRefR\x04exec\x12\x1c\n" +
+	"\tcontainer\x18\x02 \x01(\tR\tcontainer\x12\x18\n" +
+	"\acommand\x18\x03 \x03(\tR\acommand\x12 \n" +
+	"\x03env\x18\x04 \x03(\v2\x0e.atelet.EnvVarR\x03env\"6\n" +
+	"\x12CreateExecResponse\x12 \n" +
+	"\x04exec\x18\x01 \x01(\v2\f.atelet.ExecR\x04exec\"\xb4\x01\n" +
+	"\x15ReadExecOutputRequest\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.atelet.ExecRefR\x04exec\x12(\n" +
+	"\rstdout_offset\x18\x02 \x01(\x04H\x00R\fstdoutOffset\x88\x01\x01\x12(\n" +
+	"\rstderr_offset\x18\x03 \x01(\x04H\x01R\fstderrOffset\x88\x01\x01B\x10\n" +
+	"\x0e_stdout_offsetB\x10\n" +
+	"\x0e_stderr_offset\"z\n" +
+	"\x16ReadExecOutputResponse\x12/\n" +
+	"\x06stdout\x18\x01 \x01(\v2\x17.atelet.ExecOutputChunkR\x06stdout\x12/\n" +
+	"\x06stderr\x18\x02 \x01(\v2\x17.atelet.ExecOutputChunkR\x06stderr\"T\n" +
+	"\x0fExecOutputChunk\x12\x16\n" +
+	"\x06offset\x18\x01 \x01(\x04R\x06offset\x12\x17\n" +
+	"\x04data\x18\x02 \x01(\fB\x03\x80\x01\x01R\x04data\x12\x10\n" +
+	"\x03eof\x18\x03 \x01(\bR\x03eof\"j\n" +
+	"\x15WriteExecInputRequest\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.atelet.ExecRefR\x04exec\x12,\n" +
+	"\x05stdin\x18\x02 \x01(\v2\x16.atelet.ExecInputChunkR\x05stdin\";\n" +
+	"\x0eExecInputChunk\x12\x17\n" +
+	"\x04data\x18\x01 \x01(\fB\x03\x80\x01\x01R\x04data\x12\x10\n" +
+	"\x03eof\x18\x02 \x01(\bR\x03eof\"\x18\n" +
+	"\x16WriteExecInputResponse\"6\n" +
+	"\x0fWaitExecRequest\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.atelet.ExecRefR\x04exec\"4\n" +
+	"\x10WaitExecResponse\x12 \n" +
+	"\x04exec\x18\x01 \x01(\v2\f.atelet.ExecR\x04exec\"d\n" +
+	"\x11SignalExecRequest\x12#\n" +
+	"\x04exec\x18\x01 \x01(\v2\x0f.atelet.ExecRefR\x04exec\x12*\n" +
+	"\x06signal\x18\x02 \x01(\x0e2\x12.atelet.ExecSignalR\x06signal\"\x14\n" +
+	"\x12SignalExecResponse*\x9a\x01\n" +
 	"\x12ActorMetadataField\x12$\n" +
 	" ACTOR_METADATA_FIELD_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19ACTOR_METADATA_FIELD_NAME\x10\x01\x12!\n" +
@@ -4940,7 +5806,11 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"UploadMode\x12\x1b\n" +
 	"\x17UPLOAD_MODE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14UPLOAD_MODE_DEFERRED\x10\x01\x12\x19\n" +
-	"\x15UPLOAD_MODE_IMMEDIATE\x10\x022\xbd\x05\n" +
+	"\x15UPLOAD_MODE_IMMEDIATE\x10\x02*?\n" +
+	"\n" +
+	"ExecSignal\x12\x1b\n" +
+	"\x17EXEC_SIGNAL_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10EXEC_SIGNAL_KILL\x10\x012\xbd\x05\n" +
 	"\rWorkerSupport\x12c\n" +
 	"\x14MintActorCertificate\x12#.atelet.MintActorCertificateRequest\x1a$.atelet.MintActorCertificateResponse\"\x00\x12]\n" +
 	"\x12AcquireWorkerEpoch\x12!.atelet.AcquireWorkerEpochRequest\x1a\".atelet.AcquireWorkerEpochResponse\"\x00\x12Q\n" +
@@ -4948,7 +5818,7 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\x18SetWorkerSandboxRuntimes\x12'.atelet.SetWorkerSandboxRuntimesRequest\x1a(.atelet.SetWorkerSandboxRuntimesResponse\"\x00\x12`\n" +
 	"\x13RequestActorSuspend\x12\".atelet.RequestActorSuspendRequest\x1a#.atelet.RequestActorSuspendResponse\"\x00\x12c\n" +
 	"\x14GetActorEgressPolicy\x12#.atelet.GetActorEgressPolicyRequest\x1a$.atelet.GetActorEgressPolicyResponse\"\x00\x12]\n" +
-	"\x12ReportActorCrashed\x12!.atelet.ReportActorCrashedRequest\x1a\".atelet.ReportActorCrashedResponse\"\x002\xa3\x03\n" +
+	"\x12ReportActorCrashed\x12!.atelet.ReportActorCrashedRequest\x1a\".atelet.ReportActorCrashedResponse\"\x002\x9c\x06\n" +
 	"\x06Atelet\x120\n" +
 	"\x03Run\x12\x12.atelet.RunRequest\x1a\x13.atelet.RunResponse\"\x00\x12E\n" +
 	"\n" +
@@ -4956,7 +5826,14 @@ const file_internal_proto_ateletpb_atelet_proto_rawDesc = "" +
 	"\aRestore\x12\x16.atelet.RestoreRequest\x1a\x17.atelet.RestoreResponse\"\x00\x12T\n" +
 	"\x0fPromoteSnapshot\x12\x1e.atelet.PromoteSnapshotRequest\x1a\x1f.atelet.PromoteSnapshotResponse\"\x00\x12H\n" +
 	"\vDetachActor\x12\x1a.atelet.DetachActorRequest\x1a\x1b.atelet.DetachActorResponse\"\x00\x12B\n" +
-	"\tTerminate\x12\x18.atelet.TerminateRequest\x1a\x19.atelet.TerminateResponse\"\x00B.Z,go.ate.dev/substrate/internal/proto/ateletpbb\x06proto3"
+	"\tTerminate\x12\x18.atelet.TerminateRequest\x1a\x19.atelet.TerminateResponse\"\x00\x12E\n" +
+	"\n" +
+	"CreateExec\x12\x19.atelet.CreateExecRequest\x1a\x1a.atelet.CreateExecResponse\"\x00\x12S\n" +
+	"\x0eReadExecOutput\x12\x1d.atelet.ReadExecOutputRequest\x1a\x1e.atelet.ReadExecOutputResponse\"\x000\x01\x12S\n" +
+	"\x0eWriteExecInput\x12\x1d.atelet.WriteExecInputRequest\x1a\x1e.atelet.WriteExecInputResponse\"\x00(\x01\x12?\n" +
+	"\bWaitExec\x12\x17.atelet.WaitExecRequest\x1a\x18.atelet.WaitExecResponse\"\x00\x12E\n" +
+	"\n" +
+	"SignalExec\x12\x19.atelet.SignalExecRequest\x1a\x1a.atelet.SignalExecResponse\"\x00B.Z,go.ate.dev/substrate/internal/proto/ateletpbb\x06proto3"
 
 var (
 	file_internal_proto_ateletpb_atelet_proto_rawDescOnce sync.Once
@@ -4970,180 +5847,218 @@ func file_internal_proto_ateletpb_atelet_proto_rawDescGZIP() []byte {
 	return file_internal_proto_ateletpb_atelet_proto_rawDescData
 }
 
-var file_internal_proto_ateletpb_atelet_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_internal_proto_ateletpb_atelet_proto_msgTypes = make([]protoimpl.MessageInfo, 67)
+var file_internal_proto_ateletpb_atelet_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_internal_proto_ateletpb_atelet_proto_msgTypes = make([]protoimpl.MessageInfo, 81)
 var file_internal_proto_ateletpb_atelet_proto_goTypes = []any{
 	(ActorMetadataField)(0),                  // 0: atelet.ActorMetadataField
 	(SnapshotFidelity)(0),                    // 1: atelet.SnapshotFidelity
 	(SnapshotSharing)(0),                     // 2: atelet.SnapshotSharing
 	(UploadMode)(0),                          // 3: atelet.UploadMode
-	(*AcquireWorkerEpochRequest)(nil),        // 4: atelet.AcquireWorkerEpochRequest
-	(*AcquireWorkerEpochResponse)(nil),       // 5: atelet.AcquireWorkerEpochResponse
-	(*RegisterWorkerRequest)(nil),            // 6: atelet.RegisterWorkerRequest
-	(*SetWorkerSandboxRuntimesRequest)(nil),  // 7: atelet.SetWorkerSandboxRuntimesRequest
-	(*SetWorkerSandboxRuntimesResponse)(nil), // 8: atelet.SetWorkerSandboxRuntimesResponse
-	(*WorkerSandboxClass)(nil),               // 9: atelet.WorkerSandboxClass
-	(*WorkerCapabilities)(nil),               // 10: atelet.WorkerCapabilities
-	(*WorkerSandboxRuntime)(nil),             // 11: atelet.WorkerSandboxRuntime
-	(*RuntimeOverhead)(nil),                  // 12: atelet.RuntimeOverhead
-	(*ActorSandboxRuntime)(nil),              // 13: atelet.ActorSandboxRuntime
-	(*VersionedSandboxCompat)(nil),           // 14: atelet.VersionedSandboxCompat
-	(*AttributeEntry)(nil),                   // 15: atelet.AttributeEntry
-	(*WorkerResources)(nil),                  // 16: atelet.WorkerResources
-	(*ResourceRequirements)(nil),             // 17: atelet.ResourceRequirements
-	(*Resources)(nil),                        // 18: atelet.Resources
-	(*RegisterWorkerResponse)(nil),           // 19: atelet.RegisterWorkerResponse
-	(*RequestActorSuspendRequest)(nil),       // 20: atelet.RequestActorSuspendRequest
-	(*RequestActorSuspendResponse)(nil),      // 21: atelet.RequestActorSuspendResponse
-	(*ReportActorCrashedRequest)(nil),        // 22: atelet.ReportActorCrashedRequest
-	(*ReportActorCrashedResponse)(nil),       // 23: atelet.ReportActorCrashedResponse
-	(*GetActorEgressPolicyRequest)(nil),      // 24: atelet.GetActorEgressPolicyRequest
-	(*GetActorEgressPolicyResponse)(nil),     // 25: atelet.GetActorEgressPolicyResponse
-	(*EgressPolicy)(nil),                     // 26: atelet.EgressPolicy
-	(*EgressRule)(nil),                       // 27: atelet.EgressRule
-	(*EgressDestinations)(nil),               // 28: atelet.EgressDestinations
-	(*EgressPorts)(nil),                      // 29: atelet.EgressPorts
-	(*EgressAllPorts)(nil),                   // 30: atelet.EgressAllPorts
-	(*MintActorCertificateRequest)(nil),      // 31: atelet.MintActorCertificateRequest
-	(*MintActorCertificateResponse)(nil),     // 32: atelet.MintActorCertificateResponse
-	(*TerminateRequest)(nil),                 // 33: atelet.TerminateRequest
-	(*TerminateResponse)(nil),                // 34: atelet.TerminateResponse
-	(*RunRequest)(nil),                       // 35: atelet.RunRequest
-	(*EgressGateway)(nil),                    // 36: atelet.EgressGateway
-	(*WorkloadSpec)(nil),                     // 37: atelet.WorkloadSpec
-	(*DurableDirVolumeSource)(nil),           // 38: atelet.DurableDirVolumeSource
-	(*ExternalVolumeSource)(nil),             // 39: atelet.ExternalVolumeSource
-	(*ImageVolumeSource)(nil),                // 40: atelet.ImageVolumeSource
-	(*ActorMetadataItem)(nil),                // 41: atelet.ActorMetadataItem
-	(*ActorMetadataDataSource)(nil),          // 42: atelet.ActorMetadataDataSource
-	(*TrustBundleDataSource)(nil),            // 43: atelet.TrustBundleDataSource
-	(*SystemInfoDataSource)(nil),             // 44: atelet.SystemInfoDataSource
-	(*SystemInfoVolumeSource)(nil),           // 45: atelet.SystemInfoVolumeSource
-	(*Volume)(nil),                           // 46: atelet.Volume
-	(*VolumeMount)(nil),                      // 47: atelet.VolumeMount
-	(*Container)(nil),                        // 48: atelet.Container
-	(*SecurityContext)(nil),                  // 49: atelet.SecurityContext
-	(*Capabilities)(nil),                     // 50: atelet.Capabilities
-	(*EnvVar)(nil),                           // 51: atelet.EnvVar
-	(*WakeupProbe)(nil),                      // 52: atelet.WakeupProbe
-	(*HttpGetAction)(nil),                    // 53: atelet.HttpGetAction
-	(*RunResponse)(nil),                      // 54: atelet.RunResponse
-	(*ObjectStorage)(nil),                    // 55: atelet.ObjectStorage
-	(*Snapshot)(nil),                         // 56: atelet.Snapshot
-	(*SnapshotReport)(nil),                   // 57: atelet.SnapshotReport
-	(*SnapshotCapabilities)(nil),             // 58: atelet.SnapshotCapabilities
-	(*ActorSnapshotState)(nil),               // 59: atelet.ActorSnapshotState
-	(*UploadConfig)(nil),                     // 60: atelet.UploadConfig
-	(*CheckpointRequest)(nil),                // 61: atelet.CheckpointRequest
-	(*CheckpointResponse)(nil),               // 62: atelet.CheckpointResponse
-	(*RestoreRequest)(nil),                   // 63: atelet.RestoreRequest
-	(*RestoreResponse)(nil),                  // 64: atelet.RestoreResponse
-	(*PromoteSnapshotRequest)(nil),           // 65: atelet.PromoteSnapshotRequest
-	(*PromoteSnapshotResponse)(nil),          // 66: atelet.PromoteSnapshotResponse
-	(*DetachActorRequest)(nil),               // 67: atelet.DetachActorRequest
-	(*DetachActorResponse)(nil),              // 68: atelet.DetachActorResponse
-	nil,                                      // 69: atelet.ExternalVolumeSource.VolumeContextEntry
-	nil,                                      // 70: atelet.ExternalVolumeSource.PublishContextEntry
-	(*timestamppb.Timestamp)(nil),            // 71: google.protobuf.Timestamp
+	(ExecSignal)(0),                          // 4: atelet.ExecSignal
+	(*AcquireWorkerEpochRequest)(nil),        // 5: atelet.AcquireWorkerEpochRequest
+	(*AcquireWorkerEpochResponse)(nil),       // 6: atelet.AcquireWorkerEpochResponse
+	(*RegisterWorkerRequest)(nil),            // 7: atelet.RegisterWorkerRequest
+	(*SetWorkerSandboxRuntimesRequest)(nil),  // 8: atelet.SetWorkerSandboxRuntimesRequest
+	(*SetWorkerSandboxRuntimesResponse)(nil), // 9: atelet.SetWorkerSandboxRuntimesResponse
+	(*WorkerSandboxClass)(nil),               // 10: atelet.WorkerSandboxClass
+	(*WorkerCapabilities)(nil),               // 11: atelet.WorkerCapabilities
+	(*WorkerSandboxRuntime)(nil),             // 12: atelet.WorkerSandboxRuntime
+	(*RuntimeOverhead)(nil),                  // 13: atelet.RuntimeOverhead
+	(*ActorSandboxRuntime)(nil),              // 14: atelet.ActorSandboxRuntime
+	(*VersionedSandboxCompat)(nil),           // 15: atelet.VersionedSandboxCompat
+	(*AttributeEntry)(nil),                   // 16: atelet.AttributeEntry
+	(*WorkerResources)(nil),                  // 17: atelet.WorkerResources
+	(*ResourceRequirements)(nil),             // 18: atelet.ResourceRequirements
+	(*Resources)(nil),                        // 19: atelet.Resources
+	(*RegisterWorkerResponse)(nil),           // 20: atelet.RegisterWorkerResponse
+	(*RequestActorSuspendRequest)(nil),       // 21: atelet.RequestActorSuspendRequest
+	(*RequestActorSuspendResponse)(nil),      // 22: atelet.RequestActorSuspendResponse
+	(*ReportActorCrashedRequest)(nil),        // 23: atelet.ReportActorCrashedRequest
+	(*ReportActorCrashedResponse)(nil),       // 24: atelet.ReportActorCrashedResponse
+	(*GetActorEgressPolicyRequest)(nil),      // 25: atelet.GetActorEgressPolicyRequest
+	(*GetActorEgressPolicyResponse)(nil),     // 26: atelet.GetActorEgressPolicyResponse
+	(*EgressPolicy)(nil),                     // 27: atelet.EgressPolicy
+	(*EgressRule)(nil),                       // 28: atelet.EgressRule
+	(*EgressDestinations)(nil),               // 29: atelet.EgressDestinations
+	(*EgressPorts)(nil),                      // 30: atelet.EgressPorts
+	(*EgressAllPorts)(nil),                   // 31: atelet.EgressAllPorts
+	(*MintActorCertificateRequest)(nil),      // 32: atelet.MintActorCertificateRequest
+	(*MintActorCertificateResponse)(nil),     // 33: atelet.MintActorCertificateResponse
+	(*TerminateRequest)(nil),                 // 34: atelet.TerminateRequest
+	(*TerminateResponse)(nil),                // 35: atelet.TerminateResponse
+	(*RunRequest)(nil),                       // 36: atelet.RunRequest
+	(*EgressGateway)(nil),                    // 37: atelet.EgressGateway
+	(*WorkloadSpec)(nil),                     // 38: atelet.WorkloadSpec
+	(*DurableDirVolumeSource)(nil),           // 39: atelet.DurableDirVolumeSource
+	(*ExternalVolumeSource)(nil),             // 40: atelet.ExternalVolumeSource
+	(*ImageVolumeSource)(nil),                // 41: atelet.ImageVolumeSource
+	(*ActorMetadataItem)(nil),                // 42: atelet.ActorMetadataItem
+	(*ActorMetadataDataSource)(nil),          // 43: atelet.ActorMetadataDataSource
+	(*TrustBundleDataSource)(nil),            // 44: atelet.TrustBundleDataSource
+	(*SystemInfoDataSource)(nil),             // 45: atelet.SystemInfoDataSource
+	(*SystemInfoVolumeSource)(nil),           // 46: atelet.SystemInfoVolumeSource
+	(*Volume)(nil),                           // 47: atelet.Volume
+	(*VolumeMount)(nil),                      // 48: atelet.VolumeMount
+	(*Container)(nil),                        // 49: atelet.Container
+	(*SecurityContext)(nil),                  // 50: atelet.SecurityContext
+	(*Capabilities)(nil),                     // 51: atelet.Capabilities
+	(*EnvVar)(nil),                           // 52: atelet.EnvVar
+	(*WakeupProbe)(nil),                      // 53: atelet.WakeupProbe
+	(*HttpGetAction)(nil),                    // 54: atelet.HttpGetAction
+	(*RunResponse)(nil),                      // 55: atelet.RunResponse
+	(*ObjectStorage)(nil),                    // 56: atelet.ObjectStorage
+	(*Snapshot)(nil),                         // 57: atelet.Snapshot
+	(*SnapshotReport)(nil),                   // 58: atelet.SnapshotReport
+	(*SnapshotCapabilities)(nil),             // 59: atelet.SnapshotCapabilities
+	(*ActorSnapshotState)(nil),               // 60: atelet.ActorSnapshotState
+	(*UploadConfig)(nil),                     // 61: atelet.UploadConfig
+	(*CheckpointRequest)(nil),                // 62: atelet.CheckpointRequest
+	(*CheckpointResponse)(nil),               // 63: atelet.CheckpointResponse
+	(*RestoreRequest)(nil),                   // 64: atelet.RestoreRequest
+	(*RestoreResponse)(nil),                  // 65: atelet.RestoreResponse
+	(*PromoteSnapshotRequest)(nil),           // 66: atelet.PromoteSnapshotRequest
+	(*PromoteSnapshotResponse)(nil),          // 67: atelet.PromoteSnapshotResponse
+	(*DetachActorRequest)(nil),               // 68: atelet.DetachActorRequest
+	(*DetachActorResponse)(nil),              // 69: atelet.DetachActorResponse
+	(*ExecRef)(nil),                          // 70: atelet.ExecRef
+	(*Exec)(nil),                             // 71: atelet.Exec
+	(*CreateExecRequest)(nil),                // 72: atelet.CreateExecRequest
+	(*CreateExecResponse)(nil),               // 73: atelet.CreateExecResponse
+	(*ReadExecOutputRequest)(nil),            // 74: atelet.ReadExecOutputRequest
+	(*ReadExecOutputResponse)(nil),           // 75: atelet.ReadExecOutputResponse
+	(*ExecOutputChunk)(nil),                  // 76: atelet.ExecOutputChunk
+	(*WriteExecInputRequest)(nil),            // 77: atelet.WriteExecInputRequest
+	(*ExecInputChunk)(nil),                   // 78: atelet.ExecInputChunk
+	(*WriteExecInputResponse)(nil),           // 79: atelet.WriteExecInputResponse
+	(*WaitExecRequest)(nil),                  // 80: atelet.WaitExecRequest
+	(*WaitExecResponse)(nil),                 // 81: atelet.WaitExecResponse
+	(*SignalExecRequest)(nil),                // 82: atelet.SignalExecRequest
+	(*SignalExecResponse)(nil),               // 83: atelet.SignalExecResponse
+	nil,                                      // 84: atelet.ExternalVolumeSource.VolumeContextEntry
+	nil,                                      // 85: atelet.ExternalVolumeSource.PublishContextEntry
+	(*timestamppb.Timestamp)(nil),            // 86: google.protobuf.Timestamp
 }
 var file_internal_proto_ateletpb_atelet_proto_depIdxs = []int32{
-	16, // 0: atelet.RegisterWorkerRequest.capacity:type_name -> atelet.WorkerResources
-	9,  // 1: atelet.SetWorkerSandboxRuntimesRequest.sandbox_classes:type_name -> atelet.WorkerSandboxClass
-	11, // 2: atelet.WorkerSandboxClass.default_runtime:type_name -> atelet.WorkerSandboxRuntime
-	11, // 3: atelet.WorkerSandboxClass.restorable_runtimes:type_name -> atelet.WorkerSandboxRuntime
-	10, // 4: atelet.WorkerSandboxClass.declared_capabilities:type_name -> atelet.WorkerCapabilities
-	14, // 5: atelet.WorkerSandboxRuntime.version:type_name -> atelet.VersionedSandboxCompat
-	12, // 6: atelet.WorkerSandboxRuntime.actor_overhead:type_name -> atelet.RuntimeOverhead
-	14, // 7: atelet.ActorSandboxRuntime.version:type_name -> atelet.VersionedSandboxCompat
-	15, // 8: atelet.VersionedSandboxCompat.attributes:type_name -> atelet.AttributeEntry
-	18, // 9: atelet.ResourceRequirements.limits:type_name -> atelet.Resources
-	26, // 10: atelet.GetActorEgressPolicyResponse.egress_policy:type_name -> atelet.EgressPolicy
-	27, // 11: atelet.EgressPolicy.rules:type_name -> atelet.EgressRule
-	28, // 12: atelet.EgressRule.http:type_name -> atelet.EgressDestinations
-	28, // 13: atelet.EgressRule.https:type_name -> atelet.EgressDestinations
-	28, // 14: atelet.EgressRule.tls_passthrough:type_name -> atelet.EgressDestinations
-	29, // 15: atelet.EgressDestinations.ports:type_name -> atelet.EgressPorts
-	30, // 16: atelet.EgressPorts.all:type_name -> atelet.EgressAllPorts
-	37, // 17: atelet.TerminateRequest.spec:type_name -> atelet.WorkloadSpec
-	37, // 18: atelet.RunRequest.spec:type_name -> atelet.WorkloadSpec
-	36, // 19: atelet.RunRequest.egress_gateway:type_name -> atelet.EgressGateway
-	17, // 20: atelet.RunRequest.resources:type_name -> atelet.ResourceRequirements
-	13, // 21: atelet.RunRequest.sandbox_runtime:type_name -> atelet.ActorSandboxRuntime
-	48, // 22: atelet.WorkloadSpec.containers:type_name -> atelet.Container
-	46, // 23: atelet.WorkloadSpec.volumes:type_name -> atelet.Volume
-	69, // 24: atelet.ExternalVolumeSource.volume_context:type_name -> atelet.ExternalVolumeSource.VolumeContextEntry
-	70, // 25: atelet.ExternalVolumeSource.publish_context:type_name -> atelet.ExternalVolumeSource.PublishContextEntry
+	17, // 0: atelet.RegisterWorkerRequest.capacity:type_name -> atelet.WorkerResources
+	10, // 1: atelet.SetWorkerSandboxRuntimesRequest.sandbox_classes:type_name -> atelet.WorkerSandboxClass
+	12, // 2: atelet.WorkerSandboxClass.default_runtime:type_name -> atelet.WorkerSandboxRuntime
+	12, // 3: atelet.WorkerSandboxClass.restorable_runtimes:type_name -> atelet.WorkerSandboxRuntime
+	11, // 4: atelet.WorkerSandboxClass.declared_capabilities:type_name -> atelet.WorkerCapabilities
+	15, // 5: atelet.WorkerSandboxRuntime.version:type_name -> atelet.VersionedSandboxCompat
+	13, // 6: atelet.WorkerSandboxRuntime.actor_overhead:type_name -> atelet.RuntimeOverhead
+	15, // 7: atelet.ActorSandboxRuntime.version:type_name -> atelet.VersionedSandboxCompat
+	16, // 8: atelet.VersionedSandboxCompat.attributes:type_name -> atelet.AttributeEntry
+	19, // 9: atelet.ResourceRequirements.limits:type_name -> atelet.Resources
+	27, // 10: atelet.GetActorEgressPolicyResponse.egress_policy:type_name -> atelet.EgressPolicy
+	28, // 11: atelet.EgressPolicy.rules:type_name -> atelet.EgressRule
+	29, // 12: atelet.EgressRule.http:type_name -> atelet.EgressDestinations
+	29, // 13: atelet.EgressRule.https:type_name -> atelet.EgressDestinations
+	29, // 14: atelet.EgressRule.tls_passthrough:type_name -> atelet.EgressDestinations
+	30, // 15: atelet.EgressDestinations.ports:type_name -> atelet.EgressPorts
+	31, // 16: atelet.EgressPorts.all:type_name -> atelet.EgressAllPorts
+	38, // 17: atelet.TerminateRequest.spec:type_name -> atelet.WorkloadSpec
+	38, // 18: atelet.RunRequest.spec:type_name -> atelet.WorkloadSpec
+	37, // 19: atelet.RunRequest.egress_gateway:type_name -> atelet.EgressGateway
+	18, // 20: atelet.RunRequest.resources:type_name -> atelet.ResourceRequirements
+	14, // 21: atelet.RunRequest.sandbox_runtime:type_name -> atelet.ActorSandboxRuntime
+	49, // 22: atelet.WorkloadSpec.containers:type_name -> atelet.Container
+	47, // 23: atelet.WorkloadSpec.volumes:type_name -> atelet.Volume
+	84, // 24: atelet.ExternalVolumeSource.volume_context:type_name -> atelet.ExternalVolumeSource.VolumeContextEntry
+	85, // 25: atelet.ExternalVolumeSource.publish_context:type_name -> atelet.ExternalVolumeSource.PublishContextEntry
 	0,  // 26: atelet.ActorMetadataItem.field:type_name -> atelet.ActorMetadataField
-	41, // 27: atelet.ActorMetadataDataSource.items:type_name -> atelet.ActorMetadataItem
-	42, // 28: atelet.SystemInfoDataSource.actor_metadata:type_name -> atelet.ActorMetadataDataSource
-	43, // 29: atelet.SystemInfoDataSource.trust_bundle:type_name -> atelet.TrustBundleDataSource
-	44, // 30: atelet.SystemInfoVolumeSource.data_sources:type_name -> atelet.SystemInfoDataSource
-	38, // 31: atelet.Volume.durable_dir:type_name -> atelet.DurableDirVolumeSource
-	39, // 32: atelet.Volume.external:type_name -> atelet.ExternalVolumeSource
-	45, // 33: atelet.Volume.system_info:type_name -> atelet.SystemInfoVolumeSource
-	40, // 34: atelet.Volume.image:type_name -> atelet.ImageVolumeSource
-	51, // 35: atelet.Container.env:type_name -> atelet.EnvVar
-	52, // 36: atelet.Container.wakeup_probe:type_name -> atelet.WakeupProbe
-	47, // 37: atelet.Container.volume_mounts:type_name -> atelet.VolumeMount
-	49, // 38: atelet.Container.security_context:type_name -> atelet.SecurityContext
-	17, // 39: atelet.Container.resources:type_name -> atelet.ResourceRequirements
-	50, // 40: atelet.SecurityContext.capabilities:type_name -> atelet.Capabilities
-	53, // 41: atelet.WakeupProbe.http_get:type_name -> atelet.HttpGetAction
+	42, // 27: atelet.ActorMetadataDataSource.items:type_name -> atelet.ActorMetadataItem
+	43, // 28: atelet.SystemInfoDataSource.actor_metadata:type_name -> atelet.ActorMetadataDataSource
+	44, // 29: atelet.SystemInfoDataSource.trust_bundle:type_name -> atelet.TrustBundleDataSource
+	45, // 30: atelet.SystemInfoVolumeSource.data_sources:type_name -> atelet.SystemInfoDataSource
+	39, // 31: atelet.Volume.durable_dir:type_name -> atelet.DurableDirVolumeSource
+	40, // 32: atelet.Volume.external:type_name -> atelet.ExternalVolumeSource
+	46, // 33: atelet.Volume.system_info:type_name -> atelet.SystemInfoVolumeSource
+	41, // 34: atelet.Volume.image:type_name -> atelet.ImageVolumeSource
+	52, // 35: atelet.Container.env:type_name -> atelet.EnvVar
+	53, // 36: atelet.Container.wakeup_probe:type_name -> atelet.WakeupProbe
+	48, // 37: atelet.Container.volume_mounts:type_name -> atelet.VolumeMount
+	50, // 38: atelet.Container.security_context:type_name -> atelet.SecurityContext
+	18, // 39: atelet.Container.resources:type_name -> atelet.ResourceRequirements
+	51, // 40: atelet.SecurityContext.capabilities:type_name -> atelet.Capabilities
+	54, // 41: atelet.WakeupProbe.http_get:type_name -> atelet.HttpGetAction
 	2,  // 42: atelet.ObjectStorage.sharing:type_name -> atelet.SnapshotSharing
 	1,  // 43: atelet.Snapshot.fidelity:type_name -> atelet.SnapshotFidelity
-	55, // 44: atelet.Snapshot.object:type_name -> atelet.ObjectStorage
-	56, // 45: atelet.SnapshotReport.snapshot:type_name -> atelet.Snapshot
-	71, // 46: atelet.SnapshotReport.local_commit_time:type_name -> google.protobuf.Timestamp
-	71, // 47: atelet.SnapshotReport.durable_complete_time:type_name -> google.protobuf.Timestamp
-	58, // 48: atelet.SnapshotReport.capabilities:type_name -> atelet.SnapshotCapabilities
-	57, // 49: atelet.ActorSnapshotState.latest_local:type_name -> atelet.SnapshotReport
-	57, // 50: atelet.ActorSnapshotState.uploading:type_name -> atelet.SnapshotReport
-	57, // 51: atelet.ActorSnapshotState.latest_durable:type_name -> atelet.SnapshotReport
-	71, // 52: atelet.ActorSnapshotState.upload_due_time:type_name -> google.protobuf.Timestamp
+	56, // 44: atelet.Snapshot.object:type_name -> atelet.ObjectStorage
+	57, // 45: atelet.SnapshotReport.snapshot:type_name -> atelet.Snapshot
+	86, // 46: atelet.SnapshotReport.local_commit_time:type_name -> google.protobuf.Timestamp
+	86, // 47: atelet.SnapshotReport.durable_complete_time:type_name -> google.protobuf.Timestamp
+	59, // 48: atelet.SnapshotReport.capabilities:type_name -> atelet.SnapshotCapabilities
+	58, // 49: atelet.ActorSnapshotState.latest_local:type_name -> atelet.SnapshotReport
+	58, // 50: atelet.ActorSnapshotState.uploading:type_name -> atelet.SnapshotReport
+	58, // 51: atelet.ActorSnapshotState.latest_durable:type_name -> atelet.SnapshotReport
+	86, // 52: atelet.ActorSnapshotState.upload_due_time:type_name -> google.protobuf.Timestamp
 	3,  // 53: atelet.UploadConfig.mode:type_name -> atelet.UploadMode
-	37, // 54: atelet.CheckpointRequest.spec:type_name -> atelet.WorkloadSpec
-	56, // 55: atelet.CheckpointRequest.snapshot:type_name -> atelet.Snapshot
-	60, // 56: atelet.CheckpointRequest.upload_config:type_name -> atelet.UploadConfig
-	59, // 57: atelet.CheckpointResponse.state:type_name -> atelet.ActorSnapshotState
-	37, // 58: atelet.RestoreRequest.spec:type_name -> atelet.WorkloadSpec
-	56, // 59: atelet.RestoreRequest.snapshot:type_name -> atelet.Snapshot
-	36, // 60: atelet.RestoreRequest.egress_gateway:type_name -> atelet.EgressGateway
-	17, // 61: atelet.RestoreRequest.resources:type_name -> atelet.ResourceRequirements
-	13, // 62: atelet.RestoreRequest.sandbox_runtime:type_name -> atelet.ActorSandboxRuntime
-	56, // 63: atelet.PromoteSnapshotRequest.snapshot:type_name -> atelet.Snapshot
-	59, // 64: atelet.PromoteSnapshotResponse.state:type_name -> atelet.ActorSnapshotState
-	59, // 65: atelet.DetachActorResponse.state:type_name -> atelet.ActorSnapshotState
-	31, // 66: atelet.WorkerSupport.MintActorCertificate:input_type -> atelet.MintActorCertificateRequest
-	4,  // 67: atelet.WorkerSupport.AcquireWorkerEpoch:input_type -> atelet.AcquireWorkerEpochRequest
-	6,  // 68: atelet.WorkerSupport.RegisterWorker:input_type -> atelet.RegisterWorkerRequest
-	7,  // 69: atelet.WorkerSupport.SetWorkerSandboxRuntimes:input_type -> atelet.SetWorkerSandboxRuntimesRequest
-	20, // 70: atelet.WorkerSupport.RequestActorSuspend:input_type -> atelet.RequestActorSuspendRequest
-	24, // 71: atelet.WorkerSupport.GetActorEgressPolicy:input_type -> atelet.GetActorEgressPolicyRequest
-	22, // 72: atelet.WorkerSupport.ReportActorCrashed:input_type -> atelet.ReportActorCrashedRequest
-	35, // 73: atelet.Atelet.Run:input_type -> atelet.RunRequest
-	61, // 74: atelet.Atelet.Checkpoint:input_type -> atelet.CheckpointRequest
-	63, // 75: atelet.Atelet.Restore:input_type -> atelet.RestoreRequest
-	65, // 76: atelet.Atelet.PromoteSnapshot:input_type -> atelet.PromoteSnapshotRequest
-	67, // 77: atelet.Atelet.DetachActor:input_type -> atelet.DetachActorRequest
-	33, // 78: atelet.Atelet.Terminate:input_type -> atelet.TerminateRequest
-	32, // 79: atelet.WorkerSupport.MintActorCertificate:output_type -> atelet.MintActorCertificateResponse
-	5,  // 80: atelet.WorkerSupport.AcquireWorkerEpoch:output_type -> atelet.AcquireWorkerEpochResponse
-	19, // 81: atelet.WorkerSupport.RegisterWorker:output_type -> atelet.RegisterWorkerResponse
-	8,  // 82: atelet.WorkerSupport.SetWorkerSandboxRuntimes:output_type -> atelet.SetWorkerSandboxRuntimesResponse
-	21, // 83: atelet.WorkerSupport.RequestActorSuspend:output_type -> atelet.RequestActorSuspendResponse
-	25, // 84: atelet.WorkerSupport.GetActorEgressPolicy:output_type -> atelet.GetActorEgressPolicyResponse
-	23, // 85: atelet.WorkerSupport.ReportActorCrashed:output_type -> atelet.ReportActorCrashedResponse
-	54, // 86: atelet.Atelet.Run:output_type -> atelet.RunResponse
-	62, // 87: atelet.Atelet.Checkpoint:output_type -> atelet.CheckpointResponse
-	64, // 88: atelet.Atelet.Restore:output_type -> atelet.RestoreResponse
-	66, // 89: atelet.Atelet.PromoteSnapshot:output_type -> atelet.PromoteSnapshotResponse
-	68, // 90: atelet.Atelet.DetachActor:output_type -> atelet.DetachActorResponse
-	34, // 91: atelet.Atelet.Terminate:output_type -> atelet.TerminateResponse
-	79, // [79:92] is the sub-list for method output_type
-	66, // [66:79] is the sub-list for method input_type
-	66, // [66:66] is the sub-list for extension type_name
-	66, // [66:66] is the sub-list for extension extendee
-	0,  // [0:66] is the sub-list for field type_name
+	38, // 54: atelet.CheckpointRequest.spec:type_name -> atelet.WorkloadSpec
+	57, // 55: atelet.CheckpointRequest.snapshot:type_name -> atelet.Snapshot
+	61, // 56: atelet.CheckpointRequest.upload_config:type_name -> atelet.UploadConfig
+	60, // 57: atelet.CheckpointResponse.state:type_name -> atelet.ActorSnapshotState
+	38, // 58: atelet.RestoreRequest.spec:type_name -> atelet.WorkloadSpec
+	57, // 59: atelet.RestoreRequest.snapshot:type_name -> atelet.Snapshot
+	37, // 60: atelet.RestoreRequest.egress_gateway:type_name -> atelet.EgressGateway
+	18, // 61: atelet.RestoreRequest.resources:type_name -> atelet.ResourceRequirements
+	14, // 62: atelet.RestoreRequest.sandbox_runtime:type_name -> atelet.ActorSandboxRuntime
+	57, // 63: atelet.PromoteSnapshotRequest.snapshot:type_name -> atelet.Snapshot
+	60, // 64: atelet.PromoteSnapshotResponse.state:type_name -> atelet.ActorSnapshotState
+	60, // 65: atelet.DetachActorResponse.state:type_name -> atelet.ActorSnapshotState
+	86, // 66: atelet.Exec.create_time:type_name -> google.protobuf.Timestamp
+	70, // 67: atelet.CreateExecRequest.exec:type_name -> atelet.ExecRef
+	52, // 68: atelet.CreateExecRequest.env:type_name -> atelet.EnvVar
+	71, // 69: atelet.CreateExecResponse.exec:type_name -> atelet.Exec
+	70, // 70: atelet.ReadExecOutputRequest.exec:type_name -> atelet.ExecRef
+	76, // 71: atelet.ReadExecOutputResponse.stdout:type_name -> atelet.ExecOutputChunk
+	76, // 72: atelet.ReadExecOutputResponse.stderr:type_name -> atelet.ExecOutputChunk
+	70, // 73: atelet.WriteExecInputRequest.exec:type_name -> atelet.ExecRef
+	78, // 74: atelet.WriteExecInputRequest.stdin:type_name -> atelet.ExecInputChunk
+	70, // 75: atelet.WaitExecRequest.exec:type_name -> atelet.ExecRef
+	71, // 76: atelet.WaitExecResponse.exec:type_name -> atelet.Exec
+	70, // 77: atelet.SignalExecRequest.exec:type_name -> atelet.ExecRef
+	4,  // 78: atelet.SignalExecRequest.signal:type_name -> atelet.ExecSignal
+	32, // 79: atelet.WorkerSupport.MintActorCertificate:input_type -> atelet.MintActorCertificateRequest
+	5,  // 80: atelet.WorkerSupport.AcquireWorkerEpoch:input_type -> atelet.AcquireWorkerEpochRequest
+	7,  // 81: atelet.WorkerSupport.RegisterWorker:input_type -> atelet.RegisterWorkerRequest
+	8,  // 82: atelet.WorkerSupport.SetWorkerSandboxRuntimes:input_type -> atelet.SetWorkerSandboxRuntimesRequest
+	21, // 83: atelet.WorkerSupport.RequestActorSuspend:input_type -> atelet.RequestActorSuspendRequest
+	25, // 84: atelet.WorkerSupport.GetActorEgressPolicy:input_type -> atelet.GetActorEgressPolicyRequest
+	23, // 85: atelet.WorkerSupport.ReportActorCrashed:input_type -> atelet.ReportActorCrashedRequest
+	36, // 86: atelet.Atelet.Run:input_type -> atelet.RunRequest
+	62, // 87: atelet.Atelet.Checkpoint:input_type -> atelet.CheckpointRequest
+	64, // 88: atelet.Atelet.Restore:input_type -> atelet.RestoreRequest
+	66, // 89: atelet.Atelet.PromoteSnapshot:input_type -> atelet.PromoteSnapshotRequest
+	68, // 90: atelet.Atelet.DetachActor:input_type -> atelet.DetachActorRequest
+	34, // 91: atelet.Atelet.Terminate:input_type -> atelet.TerminateRequest
+	72, // 92: atelet.Atelet.CreateExec:input_type -> atelet.CreateExecRequest
+	74, // 93: atelet.Atelet.ReadExecOutput:input_type -> atelet.ReadExecOutputRequest
+	77, // 94: atelet.Atelet.WriteExecInput:input_type -> atelet.WriteExecInputRequest
+	80, // 95: atelet.Atelet.WaitExec:input_type -> atelet.WaitExecRequest
+	82, // 96: atelet.Atelet.SignalExec:input_type -> atelet.SignalExecRequest
+	33, // 97: atelet.WorkerSupport.MintActorCertificate:output_type -> atelet.MintActorCertificateResponse
+	6,  // 98: atelet.WorkerSupport.AcquireWorkerEpoch:output_type -> atelet.AcquireWorkerEpochResponse
+	20, // 99: atelet.WorkerSupport.RegisterWorker:output_type -> atelet.RegisterWorkerResponse
+	9,  // 100: atelet.WorkerSupport.SetWorkerSandboxRuntimes:output_type -> atelet.SetWorkerSandboxRuntimesResponse
+	22, // 101: atelet.WorkerSupport.RequestActorSuspend:output_type -> atelet.RequestActorSuspendResponse
+	26, // 102: atelet.WorkerSupport.GetActorEgressPolicy:output_type -> atelet.GetActorEgressPolicyResponse
+	24, // 103: atelet.WorkerSupport.ReportActorCrashed:output_type -> atelet.ReportActorCrashedResponse
+	55, // 104: atelet.Atelet.Run:output_type -> atelet.RunResponse
+	63, // 105: atelet.Atelet.Checkpoint:output_type -> atelet.CheckpointResponse
+	65, // 106: atelet.Atelet.Restore:output_type -> atelet.RestoreResponse
+	67, // 107: atelet.Atelet.PromoteSnapshot:output_type -> atelet.PromoteSnapshotResponse
+	69, // 108: atelet.Atelet.DetachActor:output_type -> atelet.DetachActorResponse
+	35, // 109: atelet.Atelet.Terminate:output_type -> atelet.TerminateResponse
+	73, // 110: atelet.Atelet.CreateExec:output_type -> atelet.CreateExecResponse
+	75, // 111: atelet.Atelet.ReadExecOutput:output_type -> atelet.ReadExecOutputResponse
+	79, // 112: atelet.Atelet.WriteExecInput:output_type -> atelet.WriteExecInputResponse
+	81, // 113: atelet.Atelet.WaitExec:output_type -> atelet.WaitExecResponse
+	83, // 114: atelet.Atelet.SignalExec:output_type -> atelet.SignalExecResponse
+	97, // [97:115] is the sub-list for method output_type
+	79, // [79:97] is the sub-list for method input_type
+	79, // [79:79] is the sub-list for extension type_name
+	79, // [79:79] is the sub-list for extension extendee
+	0,  // [0:79] is the sub-list for field type_name
 }
 
 func init() { file_internal_proto_ateletpb_atelet_proto_init() }
@@ -5154,13 +6069,15 @@ func file_internal_proto_ateletpb_atelet_proto_init() {
 	file_internal_proto_ateletpb_atelet_proto_msgTypes[31].OneofWrappers = []any{}
 	file_internal_proto_ateletpb_atelet_proto_msgTypes[45].OneofWrappers = []any{}
 	file_internal_proto_ateletpb_atelet_proto_msgTypes[59].OneofWrappers = []any{}
+	file_internal_proto_ateletpb_atelet_proto_msgTypes[66].OneofWrappers = []any{}
+	file_internal_proto_ateletpb_atelet_proto_msgTypes[69].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_proto_ateletpb_atelet_proto_rawDesc), len(file_internal_proto_ateletpb_atelet_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   67,
+			NumEnums:      5,
+			NumMessages:   81,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

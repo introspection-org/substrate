@@ -16,6 +16,7 @@ package authz
 
 import (
 	"context"
+	"io"
 	"testing"
 
 	"go.ate.dev/substrate/api/ateapi/v1"
@@ -25,6 +26,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/reflection/grpc_reflection_v1"
 	"google.golang.org/grpc/reflection/grpc_reflection_v1alpha"
+	"google.golang.org/protobuf/proto"
 )
 
 func setupTestAuthorizer(t *testing.T) *Authorizer {
@@ -237,8 +239,28 @@ func TestUnaryServerInterceptor_UnregisteredAndHandlerAuthorizedRPCs(t *testing.
 	}
 }
 
-// Reflection streams pass through; any other stream is denied before its
-// handler runs.
+// fakeServerStream is a server stream that receives msgs in order.
+type fakeServerStream struct {
+	grpc.ServerStream
+	ctx  context.Context
+	msgs []any
+}
+
+func (s *fakeServerStream) Context() context.Context { return s.ctx }
+
+// RecvMsg hands the handler the next message, as the pointer it would have
+// decoded into.
+func (s *fakeServerStream) RecvMsg(m any) error {
+	if len(s.msgs) == 0 {
+		return io.EOF
+	}
+	proto.Merge(m.(proto.Message), s.msgs[0].(proto.Message))
+	s.msgs = s.msgs[1:]
+	return nil
+}
+
+// Reflection streams pass through; a stream with no stream rule is denied
+// before its handler runs.
 func TestStreamServerInterceptor(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -249,12 +271,14 @@ func TestStreamServerInterceptor(t *testing.T) {
 		{"reflection v1alpha passes", grpc_reflection_v1alpha.ServerReflection_ServerReflectionInfo_FullMethodName, codes.OK},
 		{"unregistered stream is denied", "/substrate.ateapi.v1.Control/NotARealMethod", codes.PermissionDenied},
 		{"unary RPC called as a stream is denied", ateapi.Control_ListAtespaces_FullMethodName, codes.PermissionDenied},
+		{"unary RPC of a service with streams, called as a stream, is denied", ateapi.ExecService_CreateActorExec_FullMethodName, codes.PermissionDenied},
 		{"handler-authorized RPC called as a stream is denied", ateapi.WorkerService_RegisterWorker_FullMethodName, codes.PermissionDenied},
+		{"stream with a rule and no principal is unauthenticated", ateapi.ExecService_ReadActorExecOutput_FullMethodName, codes.Unauthenticated},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			handlerCalled := false
-			err := StreamServerInterceptor()(nil, nil, &grpc.StreamServerInfo{FullMethod: tc.fullMethod}, func(any, grpc.ServerStream) error {
+			err := StreamServerInterceptor(nil)(nil, &fakeServerStream{ctx: t.Context()}, &grpc.StreamServerInfo{FullMethod: tc.fullMethod}, func(any, grpc.ServerStream) error {
 				handlerCalled = true
 				return nil
 			})
@@ -263,6 +287,84 @@ func TestStreamServerInterceptor(t *testing.T) {
 			}
 			if wantHandler := tc.wantCode == codes.OK; handlerCalled != wantHandler {
 				t.Fatalf("handlerCalled = %v, want %v", handlerCalled, wantHandler)
+			}
+		})
+	}
+}
+
+// A stream with a rule is authorized on its first message, before the handler
+// receives it, and on no later one.
+func TestStreamServerInterceptor_ExecChecks(t *testing.T) {
+	ctx := context.Background()
+	pool := startPostgres(t)
+	fgaServer, err := NewOpenFGAServer(pool)
+	if err != nil {
+		t.Fatalf("NewOpenFGAServer failed: %v", err)
+	}
+	t.Cleanup(fgaServer.Close)
+	authorizer, policyManager, err := New(ctx, pool, fgaServer, nil, testSystemPrincipals())
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	writeTestTuple(t, ctx, pool, policyManager, "editor", "editor", AtespaceObject("team-a"))
+	writeTestTuple(t, ctx, pool, policyManager, "viewer", "viewer", AtespaceObject("team-a"))
+
+	const execID = "eeeeeeee-0000-4000-8000-000000000001"
+	actor := &ateapi.ObjectRef{Atespace: "team-a", Name: "runner"}
+	other := &ateapi.ObjectRef{Atespace: "team-b", Name: "runner"}
+	read := func(actor *ateapi.ObjectRef) []any {
+		return []any{&ateapi.ReadActorExecOutputRequest{Actor: actor, ExecId: execID}}
+	}
+	target := func(actor *ateapi.ObjectRef) *ateapi.WriteActorExecInputRequest {
+		return &ateapi.WriteActorExecInputRequest{Target: &ateapi.ActorExecInputTarget{Actor: actor, ExecId: execID}}
+	}
+	stdin := &ateapi.WriteActorExecInputRequest{Stdin: &ateapi.ActorExecInputChunk{Data: []byte("x")}}
+
+	tests := []struct {
+		name       string
+		user       string
+		fullMethod string
+		msgs       []any
+		// wantReceived is how many messages the handler receives before
+		// RecvMsg fails with wantCode, or all of them when wantCode is OK.
+		wantReceived int
+		wantCode     codes.Code
+	}{
+		{"editor reads output", "editor", ateapi.ExecService_ReadActorExecOutput_FullMethodName, read(actor), 1, codes.OK},
+		{"viewer cannot read output", "viewer", ateapi.ExecService_ReadActorExecOutput_FullMethodName, read(actor), 0, codes.PermissionDenied},
+		{"editor cannot read another atespace's output", "editor", ateapi.ExecService_ReadActorExecOutput_FullMethodName, read(other), 0, codes.PermissionDenied},
+		{"read without an actor is invalid", "editor", ateapi.ExecService_ReadActorExecOutput_FullMethodName, read(nil), 0, codes.InvalidArgument},
+		{"editor writes input", "editor", ateapi.ExecService_WriteActorExecInput_FullMethodName, []any{target(actor), stdin, stdin}, 3, codes.OK},
+		{"viewer cannot write input", "viewer", ateapi.ExecService_WriteActorExecInput_FullMethodName, []any{target(actor), stdin}, 0, codes.PermissionDenied},
+		{"input that starts with bytes is invalid", "editor", ateapi.ExecService_WriteActorExecInput_FullMethodName, []any{stdin, target(actor)}, 0, codes.InvalidArgument},
+		// Only the first frame is authorized: the handler refuses a later
+		// frame that names an exec.
+		{"a later frame is not authorized again", "editor", ateapi.ExecService_WriteActorExecInput_FullMethodName, []any{target(actor), target(other)}, 2, codes.OK},
+	}
+	interceptor := StreamServerInterceptor(authorizer)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			userCtx := principal.InjectContext(ctx, principal.PrincipalInfo{ID: tc.user, Kind: principal.KindJWT})
+			received := 0
+			err := interceptor(nil, &fakeServerStream{ctx: userCtx, msgs: tc.msgs}, &grpc.StreamServerInfo{FullMethod: tc.fullMethod}, func(_ any, ss grpc.ServerStream) error {
+				for {
+					var msg proto.Message = &ateapi.WriteActorExecInputRequest{}
+					if tc.fullMethod == ateapi.ExecService_ReadActorExecOutput_FullMethodName {
+						msg = &ateapi.ReadActorExecOutputRequest{}
+					}
+					if err := ss.RecvMsg(msg); err == io.EOF {
+						return nil
+					} else if err != nil {
+						return err
+					}
+					received++
+				}
+			})
+			if apierror.Code(err) != tc.wantCode {
+				t.Fatalf("apierror.Code(err) = %v, want %v (err: %v)", apierror.Code(err), tc.wantCode, err)
+			}
+			if received != tc.wantReceived {
+				t.Fatalf("the handler received %d messages, want %d", received, tc.wantReceived)
 			}
 		})
 	}

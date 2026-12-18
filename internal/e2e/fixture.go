@@ -94,6 +94,7 @@ type fixtureConfig struct {
 	templateValues        map[string]string
 	imageUser             string
 	disableGoldenSnapshot bool
+	preferredFidelity     ateapi.SnapshotFidelity
 }
 
 // WithTemplateValue replaces the inline placeholder ${name} in the fixture's
@@ -117,6 +118,12 @@ func WithImageUser(user string) FixtureOption {
 // ActorTemplates, so actors created from them cold-boot.
 func WithGoldenSnapshotDisabled() FixtureOption {
 	return func(c *fixtureConfig) { c.disableGoldenSnapshot = true }
+}
+
+// WithPreferredFidelity sets the highest fidelity a snapshot of the fixture's
+// actors holds, in place of the manifest's.
+func WithPreferredFidelity(fidelity ateapi.SnapshotFidelity) FixtureOption {
+	return func(c *fixtureConfig) { c.preferredFidelity = fidelity }
 }
 
 // SubstrateFixtureManifests names the two manifest templates a substrate
@@ -190,6 +197,12 @@ func DeploySubstrateFixture(t *testing.T, ctx context.Context, clients *Clients,
 				tmpl.SnapshotConfig = &ateapi.SnapshotConfig{}
 			}
 			tmpl.SnapshotConfig.StorageLocation = location
+		}
+		if cfg.preferredFidelity != ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_UNSPECIFIED {
+			if tmpl.SnapshotConfig == nil {
+				tmpl.SnapshotConfig = &ateapi.SnapshotConfig{}
+			}
+			tmpl.SnapshotConfig.PreferredFidelity = cfg.preferredFidelity
 		}
 		if cfg.disableGoldenSnapshot {
 			if tmpl.SnapshotConfig == nil {

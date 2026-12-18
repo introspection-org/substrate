@@ -194,14 +194,21 @@ func New(ctx, startupCtx context.Context, cfg Config) (*Server, error) {
 			MinTime: 30 * time.Second,
 		}),
 		grpc.ChainUnaryInterceptor(unaryInterceptors...),
+		// The same order as the unary interceptors. A stream has no deadline
+		// of its own: the keepalive parameters above end it with its
+		// connection, MaxConnectionAgeGrace after the connection's
+		// MaxConnectionAge at the latest.
 		grpc.ChainStreamInterceptor(
 			apiauthn.StreamServerInterceptor(cfg.Authn),
-			authz.StreamServerInterceptor(),
-			preview.StreamServerInterceptor,
+			ateinterceptors.NewServerStreamInterceptor(cfg.IncludeErrorDebugInfo),
+			authz.StreamServerInterceptor(cfg.Authorizer),
+			ateinterceptors.NewRejectUnknownFieldsStreamInterceptor(skipUnknownStatusField),
+			cfg.PreviewGates.StreamServerInterceptor(methodGates),
 		),
 	)
 	reflection.Register(mux)
 	ateapi.RegisterControlServer(mux, controlSrv)
+	ateapi.RegisterExecServiceServer(mux, controlapi.NewExecService(cfg.Store, ateletDialer, cfg.PreviewGates))
 	ateapi.RegisterWorkerServiceServer(mux, workerservice.New(cfg.Store, controlSrv, cfg.AteletSPIFFEID, cfg.ActorIDCAs, cfg.ActorJWTIssuer, cfg.ActorJWTAuthorities, cfg.PreviewGates))
 
 	// Drive stored ActorTemplates through the golden actor flow.

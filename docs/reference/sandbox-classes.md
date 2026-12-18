@@ -23,6 +23,7 @@ An [`ActorTemplate`](api-guide.md#2-actortemplate-the-workload-blueprint) select
 | Minimum `limits.memoryBytes` | None enforced by worker | `128 MiB` (`134217728` bytes) |
 | Per-container limits (`containers[].resources.limits`) | Accepted in the API, ignored at runtime | Enforced via guest cgroups (`cpuMillicores` floored at 10) |
 | `VOLUMES` and `ROOTFS` snapshot format | `runsc` filesystem checkpoint bundles (`fs/`, `rootfs/`) | Tar archives of the host directories |
+| Commands in a running actor ([`ExecService`](api-guide.md#service-substrateateapiv1execservice), **Preview**) | `runsc exec` in the container | Not served: every call returns `UNIMPLEMENTED` |
 
 ## CPU Count and Throttling
 

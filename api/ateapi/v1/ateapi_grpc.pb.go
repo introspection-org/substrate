@@ -2893,3 +2893,346 @@ var WorkerService_ServiceDesc = grpc.ServiceDesc{
 	Streams:  []grpc.StreamDesc{},
 	Metadata: "api/ateapi/v1/ateapi.proto",
 }
+
+const (
+	ExecService_CreateActorExec_FullMethodName     = "/substrate.ateapi.v1.ExecService/CreateActorExec"
+	ExecService_ReadActorExecOutput_FullMethodName = "/substrate.ateapi.v1.ExecService/ReadActorExecOutput"
+	ExecService_WriteActorExecInput_FullMethodName = "/substrate.ateapi.v1.ExecService/WriteActorExecInput"
+	ExecService_WaitActorExec_FullMethodName       = "/substrate.ateapi.v1.ExecService/WaitActorExec"
+	ExecService_SignalActorExec_FullMethodName     = "/substrate.ateapi.v1.ExecService/SignalActorExec"
+)
+
+// ExecServiceClient is the client API for ExecService service.
+//
+// For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
+//
+// ExecService runs commands in running Actors. An exec belongs to the Actor's
+// current activation: the Worker that executes the Actor holds it and nothing
+// stores it, so it ends when the Actor is suspended, crashes, or is deleted.
+//
+// Only Actors in the gVisor sandbox class are served.
+type ExecServiceClient interface {
+	// Start a command in a RUNNING Actor. It returns once the command is
+	// started, with what reads its output, writes its input and waits for it.
+	//
+	// Fails with `FAILED_PRECONDITION` when the Actor is not RUNNING; resume it
+	// first. Fails with `FAILED_PRECONDITION` when the Actor's ActorTemplate
+	// takes memory snapshots (`snapshot_config.preferred_fidelity` is `MEMORY`,
+	// the default): restoring a memory snapshot ends every command started in
+	// the Actor. Fails with `ALREADY_EXISTS` when the Actor has an exec with
+	// `exec_id`. Fails with `RESOURCE_EXHAUSTED` when the Actor has 128 execs
+	// that are running or have output that was not read; an exec that exited
+	// keeps its unread output for five minutes.
+	//
+	// A suspend ends the command: after the Actor is suspended and resumed, its
+	// execs are gone, and every call that names one fails with `NOT_FOUND`.
+	CreateActorExec(ctx context.Context, in *CreateActorExecRequest, opts ...grpc.CallOption) (*CreateActorExecResponse, error)
+	// Stream what a command writes to stdout and stderr, until both end.
+	//
+	// The Worker buffers 128 KiB of each stream. A reader that disconnects
+	// resumes from an offset. When the output at that offset is no longer
+	// buffered, the stream starts at the oldest buffered byte, and the chunk's
+	// offset shows the gap.
+	//
+	// An exec has one reader: a new read ends the previous one with `ABORTED`.
+	// Fails with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+	ReadActorExecOutput(ctx context.Context, in *ReadActorExecOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadActorExecOutputResponse], error)
+	// Write to a command's stdin. The first frame names the exec, and every
+	// later frame carries bytes.
+	//
+	// An exec has one writer: a second write fails with `ABORTED` while the
+	// first is open. Fails with `FAILED_PRECONDITION` when stdin is closed, and
+	// with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+	WriteActorExecInput(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteActorExecInputRequest, WriteActorExecInputResponse], error)
+	// Wait for a command to exit, and return at once when it already has.
+	// ate-api-server ends a unary RPC after 10 minutes, so call it again on
+	// `DEADLINE_EXCEEDED`.
+	//
+	// Fails with `NOT_FOUND` when the Actor is not RUNNING or has no such exec,
+	// which includes an Actor suspended while the command ran.
+	WaitActorExec(ctx context.Context, in *WaitActorExecRequest, opts ...grpc.CallOption) (*WaitActorExecResponse, error)
+	// Send a signal to a command. It returns once the signal is sent; use
+	// WaitActorExec to observe the exit.
+	//
+	// Fails with `FAILED_PRECONDITION` when the command already exited, and
+	// with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+	SignalActorExec(ctx context.Context, in *SignalActorExecRequest, opts ...grpc.CallOption) (*SignalActorExecResponse, error)
+}
+
+type execServiceClient struct {
+	cc grpc.ClientConnInterface
+}
+
+func NewExecServiceClient(cc grpc.ClientConnInterface) ExecServiceClient {
+	return &execServiceClient{cc}
+}
+
+func (c *execServiceClient) CreateActorExec(ctx context.Context, in *CreateActorExecRequest, opts ...grpc.CallOption) (*CreateActorExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateActorExecResponse)
+	err := c.cc.Invoke(ctx, ExecService_CreateActorExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *execServiceClient) ReadActorExecOutput(ctx context.Context, in *ReadActorExecOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadActorExecOutputResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ExecService_ServiceDesc.Streams[0], ExecService_ReadActorExecOutput_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ReadActorExecOutputRequest, ReadActorExecOutputResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ExecService_ReadActorExecOutputClient = grpc.ServerStreamingClient[ReadActorExecOutputResponse]
+
+func (c *execServiceClient) WriteActorExecInput(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteActorExecInputRequest, WriteActorExecInputResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ExecService_ServiceDesc.Streams[1], ExecService_WriteActorExecInput_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WriteActorExecInputRequest, WriteActorExecInputResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ExecService_WriteActorExecInputClient = grpc.ClientStreamingClient[WriteActorExecInputRequest, WriteActorExecInputResponse]
+
+func (c *execServiceClient) WaitActorExec(ctx context.Context, in *WaitActorExecRequest, opts ...grpc.CallOption) (*WaitActorExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WaitActorExecResponse)
+	err := c.cc.Invoke(ctx, ExecService_WaitActorExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *execServiceClient) SignalActorExec(ctx context.Context, in *SignalActorExecRequest, opts ...grpc.CallOption) (*SignalActorExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignalActorExecResponse)
+	err := c.cc.Invoke(ctx, ExecService_SignalActorExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ExecServiceServer is the server API for ExecService service.
+// All implementations must embed UnimplementedExecServiceServer
+// for forward compatibility.
+//
+// ExecService runs commands in running Actors. An exec belongs to the Actor's
+// current activation: the Worker that executes the Actor holds it and nothing
+// stores it, so it ends when the Actor is suspended, crashes, or is deleted.
+//
+// Only Actors in the gVisor sandbox class are served.
+type ExecServiceServer interface {
+	// Start a command in a RUNNING Actor. It returns once the command is
+	// started, with what reads its output, writes its input and waits for it.
+	//
+	// Fails with `FAILED_PRECONDITION` when the Actor is not RUNNING; resume it
+	// first. Fails with `FAILED_PRECONDITION` when the Actor's ActorTemplate
+	// takes memory snapshots (`snapshot_config.preferred_fidelity` is `MEMORY`,
+	// the default): restoring a memory snapshot ends every command started in
+	// the Actor. Fails with `ALREADY_EXISTS` when the Actor has an exec with
+	// `exec_id`. Fails with `RESOURCE_EXHAUSTED` when the Actor has 128 execs
+	// that are running or have output that was not read; an exec that exited
+	// keeps its unread output for five minutes.
+	//
+	// A suspend ends the command: after the Actor is suspended and resumed, its
+	// execs are gone, and every call that names one fails with `NOT_FOUND`.
+	CreateActorExec(context.Context, *CreateActorExecRequest) (*CreateActorExecResponse, error)
+	// Stream what a command writes to stdout and stderr, until both end.
+	//
+	// The Worker buffers 128 KiB of each stream. A reader that disconnects
+	// resumes from an offset. When the output at that offset is no longer
+	// buffered, the stream starts at the oldest buffered byte, and the chunk's
+	// offset shows the gap.
+	//
+	// An exec has one reader: a new read ends the previous one with `ABORTED`.
+	// Fails with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+	ReadActorExecOutput(*ReadActorExecOutputRequest, grpc.ServerStreamingServer[ReadActorExecOutputResponse]) error
+	// Write to a command's stdin. The first frame names the exec, and every
+	// later frame carries bytes.
+	//
+	// An exec has one writer: a second write fails with `ABORTED` while the
+	// first is open. Fails with `FAILED_PRECONDITION` when stdin is closed, and
+	// with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+	WriteActorExecInput(grpc.ClientStreamingServer[WriteActorExecInputRequest, WriteActorExecInputResponse]) error
+	// Wait for a command to exit, and return at once when it already has.
+	// ate-api-server ends a unary RPC after 10 minutes, so call it again on
+	// `DEADLINE_EXCEEDED`.
+	//
+	// Fails with `NOT_FOUND` when the Actor is not RUNNING or has no such exec,
+	// which includes an Actor suspended while the command ran.
+	WaitActorExec(context.Context, *WaitActorExecRequest) (*WaitActorExecResponse, error)
+	// Send a signal to a command. It returns once the signal is sent; use
+	// WaitActorExec to observe the exit.
+	//
+	// Fails with `FAILED_PRECONDITION` when the command already exited, and
+	// with `NOT_FOUND` when the Actor is not RUNNING or has no such exec.
+	SignalActorExec(context.Context, *SignalActorExecRequest) (*SignalActorExecResponse, error)
+	mustEmbedUnimplementedExecServiceServer()
+}
+
+// UnimplementedExecServiceServer must be embedded to have
+// forward compatible implementations.
+//
+// NOTE: this should be embedded by value instead of pointer to avoid a nil
+// pointer dereference when methods are called.
+type UnimplementedExecServiceServer struct{}
+
+func (UnimplementedExecServiceServer) CreateActorExec(context.Context, *CreateActorExecRequest) (*CreateActorExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateActorExec not implemented")
+}
+func (UnimplementedExecServiceServer) ReadActorExecOutput(*ReadActorExecOutputRequest, grpc.ServerStreamingServer[ReadActorExecOutputResponse]) error {
+	return status.Error(codes.Unimplemented, "method ReadActorExecOutput not implemented")
+}
+func (UnimplementedExecServiceServer) WriteActorExecInput(grpc.ClientStreamingServer[WriteActorExecInputRequest, WriteActorExecInputResponse]) error {
+	return status.Error(codes.Unimplemented, "method WriteActorExecInput not implemented")
+}
+func (UnimplementedExecServiceServer) WaitActorExec(context.Context, *WaitActorExecRequest) (*WaitActorExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WaitActorExec not implemented")
+}
+func (UnimplementedExecServiceServer) SignalActorExec(context.Context, *SignalActorExecRequest) (*SignalActorExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignalActorExec not implemented")
+}
+func (UnimplementedExecServiceServer) mustEmbedUnimplementedExecServiceServer() {}
+func (UnimplementedExecServiceServer) testEmbeddedByValue()                     {}
+
+// UnsafeExecServiceServer may be embedded to opt out of forward compatibility for this service.
+// Use of this interface is not recommended, as added methods to ExecServiceServer will
+// result in compilation errors.
+type UnsafeExecServiceServer interface {
+	mustEmbedUnimplementedExecServiceServer()
+}
+
+func RegisterExecServiceServer(s grpc.ServiceRegistrar, srv ExecServiceServer) {
+	// If the following call panics, it indicates UnimplementedExecServiceServer was
+	// embedded by pointer and is nil.  This will cause panics if an
+	// unimplemented method is ever invoked, so we test this at initialization
+	// time to prevent it from happening at runtime later due to I/O.
+	if t, ok := srv.(interface{ testEmbeddedByValue() }); ok {
+		t.testEmbeddedByValue()
+	}
+	s.RegisterService(&ExecService_ServiceDesc, srv)
+}
+
+func _ExecService_CreateActorExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateActorExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecServiceServer).CreateActorExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecService_CreateActorExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecServiceServer).CreateActorExec(ctx, req.(*CreateActorExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ExecService_ReadActorExecOutput_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ReadActorExecOutputRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(ExecServiceServer).ReadActorExecOutput(m, &grpc.GenericServerStream[ReadActorExecOutputRequest, ReadActorExecOutputResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ExecService_ReadActorExecOutputServer = grpc.ServerStreamingServer[ReadActorExecOutputResponse]
+
+func _ExecService_WriteActorExecInput_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(ExecServiceServer).WriteActorExecInput(&grpc.GenericServerStream[WriteActorExecInputRequest, WriteActorExecInputResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ExecService_WriteActorExecInputServer = grpc.ClientStreamingServer[WriteActorExecInputRequest, WriteActorExecInputResponse]
+
+func _ExecService_WaitActorExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WaitActorExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecServiceServer).WaitActorExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecService_WaitActorExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecServiceServer).WaitActorExec(ctx, req.(*WaitActorExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ExecService_SignalActorExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignalActorExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ExecServiceServer).SignalActorExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ExecService_SignalActorExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ExecServiceServer).SignalActorExec(ctx, req.(*SignalActorExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+// ExecService_ServiceDesc is the grpc.ServiceDesc for ExecService service.
+// It's only intended for direct use with grpc.RegisterService,
+// and not to be introspected or modified (even as a copy)
+var ExecService_ServiceDesc = grpc.ServiceDesc{
+	ServiceName: "substrate.ateapi.v1.ExecService",
+	HandlerType: (*ExecServiceServer)(nil),
+	Methods: []grpc.MethodDesc{
+		{
+			MethodName: "CreateActorExec",
+			Handler:    _ExecService_CreateActorExec_Handler,
+		},
+		{
+			MethodName: "WaitActorExec",
+			Handler:    _ExecService_WaitActorExec_Handler,
+		},
+		{
+			MethodName: "SignalActorExec",
+			Handler:    _ExecService_SignalActorExec_Handler,
+		},
+	},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ReadActorExecOutput",
+			Handler:       _ExecService_ReadActorExecOutput_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "WriteActorExecInput",
+			Handler:       _ExecService_WriteActorExecInput_Handler,
+			ClientStreams: true,
+		},
+	},
+	Metadata: "api/ateapi/v1/ateapi.proto",
+}

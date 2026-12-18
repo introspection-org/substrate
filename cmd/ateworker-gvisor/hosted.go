@@ -27,6 +27,7 @@ import (
 	"go.ate.dev/substrate/internal/apierror"
 	"go.ate.dev/substrate/internal/ateworker/actornet"
 	"go.ate.dev/substrate/internal/ateworker/cgroup"
+	"go.ate.dev/substrate/internal/ateworker/execs"
 	"go.ate.dev/substrate/internal/atunnel/ingress"
 	"go.ate.dev/substrate/internal/proto/ateworkerpb"
 	"go.ate.dev/substrate/internal/resources"
@@ -42,6 +43,8 @@ type hostedActor struct {
 	network       *actornet.SandboxSession
 	// Set once the containers exist.
 	session *workloadSession
+	// execs holds the commands started in this activation's containers.
+	execs *execs.Set
 	// usage is this activation's epoch, CPU baseline, and latest sample.
 	usage *workerstats.Activation
 	// deadReported keeps the usage sweep to one warning per activation.
@@ -83,7 +86,7 @@ func (s *AteWorkerService) admitActor(attribution resources.ActorAttribution, ac
 	// The sandbox cgroup is new with every activation, so its counters start
 	// at zero.
 	ctx, cancel := context.WithCancel(context.Background())
-	hosted := &hostedActor{attribution: attribution, activationUID: activationUID, usage: workerstats.NewActivation(time.Now(), false), ctx: ctx, cancel: cancel, memoryBytes: memoryBytes}
+	hosted := &hostedActor{attribution: attribution, activationUID: activationUID, usage: workerstats.NewActivation(time.Now(), false), execs: execs.NewSet(ctx), ctx: ctx, cancel: cancel, memoryBytes: memoryBytes}
 	s.actors[attribution.UID] = hosted
 	s.procs.resize(len(s.actors))
 	return hosted, stale, nil
@@ -178,6 +181,14 @@ func (s *AteWorkerService) pinSandbox(ctx context.Context, hosted *hostedActor, 
 	s.actorsMu.Lock()
 	hosted.sandbox = sandbox
 	s.actorsMu.Unlock()
+}
+
+// sessionOf returns the actor's runsc state, or nil while its containers do
+// not exist.
+func (s *AteWorkerService) sessionOf(hosted *hostedActor) *workloadSession {
+	s.actorsMu.RLock()
+	defer s.actorsMu.RUnlock()
+	return hosted.session
 }
 
 // lookupActor returns the actor or nil without taking its lifecycle lock.

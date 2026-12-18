@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"os"
@@ -44,6 +45,7 @@ import (
 	"go.ate.dev/substrate/internal/ateworker"
 	"go.ate.dev/substrate/internal/ateworker/actornet"
 	"go.ate.dev/substrate/internal/ateworker/cgroup"
+	"go.ate.dev/substrate/internal/ateworker/execs"
 	"go.ate.dev/substrate/internal/ateworker/memborrow"
 	"go.ate.dev/substrate/internal/ateworker/phaselog"
 	"go.ate.dev/substrate/internal/ateworker/pid1"
@@ -307,6 +309,7 @@ func do(ctx context.Context) error {
 	svr := grpc.NewServer(
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.UnaryInterceptor(ateinterceptors.InternalServerUnaryInterceptor),
+		grpc.StreamInterceptor(ateinterceptors.InternalServerStreamInterceptor),
 	)
 	ateworkerpb.RegisterWorkerServer(svr, ateworkerService)
 	reflection.Register(svr)
@@ -379,7 +382,9 @@ const (
 // in the sandbox, so the SIGTERM handler knows which containers to signal and
 // wait on during graceful shutdown. The sandbox runs one workload at a time.
 type workloadSession struct {
-	rcmd       containerRuntime
+	rcmd containerRuntime
+	// exec starts commands in the containers.
+	exec       execRuntime
 	containers []string
 }
 
@@ -567,6 +572,12 @@ type containerRuntime interface {
 	cmdKill(ctx context.Context, containerName, signal string) error
 	cmdWait(ctx context.Context, containerName string) error
 	cmdDelete(ctx context.Context, containerNames ...string) error
+}
+
+// execRuntime is the slice of *runsc that starting a command in a running
+// container needs.
+type execRuntime interface {
+	startExec(containerName string, args, env []string, stdout, stderr io.Writer) (*execs.Process, error)
 }
 
 // killContainer stops a container by sending SIGTERM, waiting until deadline, and
@@ -816,7 +827,7 @@ func (s *AteWorkerService) RunWorkload(ctx context.Context, req *ateworkerpb.Run
 	}
 
 	s.actorLogger.EmitLifecycleLog(ctx, "Actor started", attribution)
-	s.setSession(req.GetActorUid(), &workloadSession{rcmd: rcmd, containers: containerNames(req.GetSpec().GetContainers())})
+	s.setSession(req.GetActorUid(), &workloadSession{rcmd: rcmd, exec: rcmd, containers: containerNames(req.GetSpec().GetContainers())})
 	s.recordInitial(ctx, hosted)
 	s.watchSandbox(ctx, hosted, req.GetRunscPath(), req.GetActorDirs(), req.GetSpec().GetContainers())
 
@@ -1348,7 +1359,7 @@ func (s *AteWorkerService) RestoreWorkload(ctx context.Context, req *ateworkerpb
 	})
 
 	s.actorLogger.EmitLifecycleLog(ctx, "Actor restored", attribution)
-	s.setSession(req.GetActorUid(), &workloadSession{rcmd: rcmd, containers: containerNames(containers)})
+	s.setSession(req.GetActorUid(), &workloadSession{rcmd: rcmd, exec: rcmd, containers: containerNames(containers)})
 	s.recordInitial(ctx, hosted)
 	s.watchSandbox(ctx, hosted, req.GetRunscPath(), req.GetActorDirs(), containers)
 

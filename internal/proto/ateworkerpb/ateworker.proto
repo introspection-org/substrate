@@ -16,6 +16,8 @@ syntax = "proto3";
 
 package ateworker;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "go.ate.dev/substrate/internal/proto/ateworkerpb";
 
 // Worker is the interface to control a single gVisor (or, in the future microVM)
@@ -103,6 +105,47 @@ service Worker {
   // TerminateWorkload stops and deletes container workloads and cleans up
   // network and bundle overlays on the worker.
   rpc TerminateWorkload(TerminateWorkloadRequest) returns (TerminateWorkloadResponse) {}
+
+  // CreateExec starts a command in a container of an actor this worker is
+  // executing, and returns once the command is started. The command runs
+  // with the container's user, working directory, and environment.
+  //
+  // It fails with NOT_FOUND if this worker is not executing the actor, with
+  // FAILED_PRECONDITION while the actor is starting, with ALREADY_EXISTS if
+  // the actor's current activation has an exec with this ID, and with
+  // RESOURCE_EXHAUSTED if the actor has 128 execs that are running or have
+  // output that was not read. An exec that exited keeps its unread output for
+  // five minutes.
+  //
+  // An exec belongs to the activation that started it: once the actor is
+  // checkpointed or terminated, every call that names the exec fails with
+  // NOT_FOUND.
+  rpc CreateExec(CreateExecRequest) returns (CreateExecResponse) {}
+
+  // ReadExecOutput streams what the command writes to stdout and stderr until
+  // both end. The worker holds the last 128 KiB of each stream, 16 KiB of
+  // which may be bytes already sent, so a reader that lost its connection can
+  // resume from an offset. If the output at an offset is no longer held, the
+  // stream starts at the oldest byte that is, and the chunk's offset shows
+  // the gap.
+  //
+  // An exec has one reader: a new ReadExecOutput ends the one in progress
+  // with ABORTED.
+  rpc ReadExecOutput(ReadExecOutputRequest) returns (stream ReadExecOutputResponse) {}
+
+  // WriteExecInput writes to the command's stdin. The first frame names the
+  // exec, and every later frame carries bytes. An exec has one writer at a
+  // time: a second WriteExecInput fails with ABORTED while the first is in
+  // progress. A write after stdin was closed fails with FAILED_PRECONDITION.
+  rpc WriteExecInput(stream WriteExecInputRequest) returns (WriteExecInputResponse) {}
+
+  // WaitExec blocks until the command exits, and returns at once if it
+  // already has.
+  rpc WaitExec(WaitExecRequest) returns (WaitExecResponse) {}
+
+  // SignalExec sends a signal to the command and returns once it is sent. It
+  // fails with FAILED_PRECONDITION if the command already exited.
+  rpc SignalExec(SignalExecRequest) returns (SignalExecResponse) {}
 }
 
 // ActorDirs is the set of per-actor directories atelet prepares on the volume
@@ -708,4 +751,155 @@ message GetActiveWorkloadStatsResponse {
   // at most one entry until multi-actor workers land; consumers must not
   // assume that.
   repeated WorkloadStatsSample samples = 1;
+}
+
+// Exec is a command started in a running actor.
+message Exec {
+  string exec_id = 1;
+  google.protobuf.Timestamp create_time = 2;
+  // Set once the command exited. A command that a signal ended has 128 plus
+  // the signal number.
+  optional int32 exit_code = 3;
+}
+
+message CreateExecRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+
+  // Defaults to the workload's first container.
+  //
+  // +k8s:optional
+  // +k8s:format=k8s-short-name
+  string container = 3;
+
+  // argv. The first element is the program.
+  //
+  // +k8s:required
+  // +k8s:minItems=1
+  // +k8s:maxItems=64 # matches ateapi.ExecSpec.command
+  // +k8s:listType=atomic
+  // +k8s:eachVal=+k8s:maxLength=4096
+  repeated string command = 4;
+
+  // KEY=VALUE entries added to the container's environment, replacing
+  // variables with the same name.
+  //
+  // +k8s:optional
+  // +k8s:maxItems=32 # matches ateapi.ExecSpec.env
+  // +k8s:listType=atomic
+  repeated string env = 5 [ debug_redact = true ];
+}
+
+message CreateExecResponse {
+  Exec exec = 1;
+}
+
+message ReadExecOutputRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+
+  // Where to start in stdout. Unset starts at the first byte not yet sent to
+  // any reader.
+  //
+  // +k8s:optional
+  optional uint64 stdout_offset = 3;
+
+  // Where to start in stderr, as for stdout_offset.
+  //
+  // +k8s:optional
+  optional uint64 stderr_offset = 4;
+}
+
+// Exactly one field is set.
+message ReadExecOutputResponse {
+  ExecOutputChunk stdout = 1;
+  ExecOutputChunk stderr = 2;
+}
+
+// ExecOutputChunk is a piece of one output stream.
+message ExecOutputChunk {
+  // How many bytes the command wrote to the stream before data.
+  uint64 offset = 1;
+  bytes data = 2 [ debug_redact = true ];
+  // Set on the stream's last chunk.
+  bool eof = 3;
+}
+
+// Exactly one field is set. Only the first frame carries target.
+message WriteExecInputRequest {
+  // +k8s:optional
+  // +k8s:unionMember
+  ExecInputTarget target = 1;
+
+  // +k8s:optional
+  // +k8s:unionMember
+  ExecInputChunk stdin = 2;
+}
+
+message ExecInputTarget {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+}
+
+// +k8s:customValidation # at most 64 KiB of data, and data or eof is set
+message ExecInputChunk {
+  bytes data = 1 [ debug_redact = true ];
+
+  // Closes stdin after data. Must be the last frame.
+  bool eof = 2;
+}
+
+message WriteExecInputResponse {
+}
+
+message WaitExecRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+}
+
+message WaitExecResponse {
+  Exec exec = 1;
+}
+
+enum ExecSignal {
+  EXEC_SIGNAL_UNSPECIFIED = 0;
+  EXEC_SIGNAL_KILL = 1;
+}
+
+message SignalExecRequest {
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string actor_uid = 1;
+
+  // +k8s:required
+  // +k8s:format=k8s-uuid
+  string exec_id = 2;
+
+  // +k8s:required
+  // +k8s:minimum=1
+  // +k8s:maximum=1 # keep this in sync with the ExecSignal enum
+  ExecSignal signal = 3;
+}
+
+message SignalExecResponse {
 }

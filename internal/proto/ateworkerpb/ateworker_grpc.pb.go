@@ -39,6 +39,11 @@ const (
 	Worker_GetWorkloadStats_FullMethodName       = "/ateworker.Worker/GetWorkloadStats"
 	Worker_GetActiveWorkloadStats_FullMethodName = "/ateworker.Worker/GetActiveWorkloadStats"
 	Worker_TerminateWorkload_FullMethodName      = "/ateworker.Worker/TerminateWorkload"
+	Worker_CreateExec_FullMethodName             = "/ateworker.Worker/CreateExec"
+	Worker_ReadExecOutput_FullMethodName         = "/ateworker.Worker/ReadExecOutput"
+	Worker_WriteExecInput_FullMethodName         = "/ateworker.Worker/WriteExecInput"
+	Worker_WaitExec_FullMethodName               = "/ateworker.Worker/WaitExec"
+	Worker_SignalExec_FullMethodName             = "/ateworker.Worker/SignalExec"
 )
 
 // WorkerClient is the client API for Worker service.
@@ -125,6 +130,42 @@ type WorkerClient interface {
 	// TerminateWorkload stops and deletes container workloads and cleans up
 	// network and bundle overlays on the worker.
 	TerminateWorkload(ctx context.Context, in *TerminateWorkloadRequest, opts ...grpc.CallOption) (*TerminateWorkloadResponse, error)
+	// CreateExec starts a command in a container of an actor this worker is
+	// executing, and returns once the command is started. The command runs
+	// with the container's user, working directory, and environment.
+	//
+	// It fails with NOT_FOUND if this worker is not executing the actor, with
+	// FAILED_PRECONDITION while the actor is starting, with ALREADY_EXISTS if
+	// the actor's current activation has an exec with this ID, and with
+	// RESOURCE_EXHAUSTED if the actor has 128 execs that are running or have
+	// output that was not read. An exec that exited keeps its unread output for
+	// five minutes.
+	//
+	// An exec belongs to the activation that started it: once the actor is
+	// checkpointed or terminated, every call that names the exec fails with
+	// NOT_FOUND.
+	CreateExec(ctx context.Context, in *CreateExecRequest, opts ...grpc.CallOption) (*CreateExecResponse, error)
+	// ReadExecOutput streams what the command writes to stdout and stderr until
+	// both end. The worker holds the last 128 KiB of each stream, 16 KiB of
+	// which may be bytes already sent, so a reader that lost its connection can
+	// resume from an offset. If the output at an offset is no longer held, the
+	// stream starts at the oldest byte that is, and the chunk's offset shows
+	// the gap.
+	//
+	// An exec has one reader: a new ReadExecOutput ends the one in progress
+	// with ABORTED.
+	ReadExecOutput(ctx context.Context, in *ReadExecOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadExecOutputResponse], error)
+	// WriteExecInput writes to the command's stdin. The first frame names the
+	// exec, and every later frame carries bytes. An exec has one writer at a
+	// time: a second WriteExecInput fails with ABORTED while the first is in
+	// progress. A write after stdin was closed fails with FAILED_PRECONDITION.
+	WriteExecInput(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteExecInputRequest, WriteExecInputResponse], error)
+	// WaitExec blocks until the command exits, and returns at once if it
+	// already has.
+	WaitExec(ctx context.Context, in *WaitExecRequest, opts ...grpc.CallOption) (*WaitExecResponse, error)
+	// SignalExec sends a signal to the command and returns once it is sent. It
+	// fails with FAILED_PRECONDITION if the command already exited.
+	SignalExec(ctx context.Context, in *SignalExecRequest, opts ...grpc.CallOption) (*SignalExecResponse, error)
 }
 
 type workerClient struct {
@@ -189,6 +230,68 @@ func (c *workerClient) TerminateWorkload(ctx context.Context, in *TerminateWorkl
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(TerminateWorkloadResponse)
 	err := c.cc.Invoke(ctx, Worker_TerminateWorkload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workerClient) CreateExec(ctx context.Context, in *CreateExecRequest, opts ...grpc.CallOption) (*CreateExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(CreateExecResponse)
+	err := c.cc.Invoke(ctx, Worker_CreateExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workerClient) ReadExecOutput(ctx context.Context, in *ReadExecOutputRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ReadExecOutputResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Worker_ServiceDesc.Streams[0], Worker_ReadExecOutput_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ReadExecOutputRequest, ReadExecOutputResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Worker_ReadExecOutputClient = grpc.ServerStreamingClient[ReadExecOutputResponse]
+
+func (c *workerClient) WriteExecInput(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[WriteExecInputRequest, WriteExecInputResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &Worker_ServiceDesc.Streams[1], Worker_WriteExecInput_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[WriteExecInputRequest, WriteExecInputResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Worker_WriteExecInputClient = grpc.ClientStreamingClient[WriteExecInputRequest, WriteExecInputResponse]
+
+func (c *workerClient) WaitExec(ctx context.Context, in *WaitExecRequest, opts ...grpc.CallOption) (*WaitExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(WaitExecResponse)
+	err := c.cc.Invoke(ctx, Worker_WaitExec_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *workerClient) SignalExec(ctx context.Context, in *SignalExecRequest, opts ...grpc.CallOption) (*SignalExecResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SignalExecResponse)
+	err := c.cc.Invoke(ctx, Worker_SignalExec_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -279,6 +382,42 @@ type WorkerServer interface {
 	// TerminateWorkload stops and deletes container workloads and cleans up
 	// network and bundle overlays on the worker.
 	TerminateWorkload(context.Context, *TerminateWorkloadRequest) (*TerminateWorkloadResponse, error)
+	// CreateExec starts a command in a container of an actor this worker is
+	// executing, and returns once the command is started. The command runs
+	// with the container's user, working directory, and environment.
+	//
+	// It fails with NOT_FOUND if this worker is not executing the actor, with
+	// FAILED_PRECONDITION while the actor is starting, with ALREADY_EXISTS if
+	// the actor's current activation has an exec with this ID, and with
+	// RESOURCE_EXHAUSTED if the actor has 128 execs that are running or have
+	// output that was not read. An exec that exited keeps its unread output for
+	// five minutes.
+	//
+	// An exec belongs to the activation that started it: once the actor is
+	// checkpointed or terminated, every call that names the exec fails with
+	// NOT_FOUND.
+	CreateExec(context.Context, *CreateExecRequest) (*CreateExecResponse, error)
+	// ReadExecOutput streams what the command writes to stdout and stderr until
+	// both end. The worker holds the last 128 KiB of each stream, 16 KiB of
+	// which may be bytes already sent, so a reader that lost its connection can
+	// resume from an offset. If the output at an offset is no longer held, the
+	// stream starts at the oldest byte that is, and the chunk's offset shows
+	// the gap.
+	//
+	// An exec has one reader: a new ReadExecOutput ends the one in progress
+	// with ABORTED.
+	ReadExecOutput(*ReadExecOutputRequest, grpc.ServerStreamingServer[ReadExecOutputResponse]) error
+	// WriteExecInput writes to the command's stdin. The first frame names the
+	// exec, and every later frame carries bytes. An exec has one writer at a
+	// time: a second WriteExecInput fails with ABORTED while the first is in
+	// progress. A write after stdin was closed fails with FAILED_PRECONDITION.
+	WriteExecInput(grpc.ClientStreamingServer[WriteExecInputRequest, WriteExecInputResponse]) error
+	// WaitExec blocks until the command exits, and returns at once if it
+	// already has.
+	WaitExec(context.Context, *WaitExecRequest) (*WaitExecResponse, error)
+	// SignalExec sends a signal to the command and returns once it is sent. It
+	// fails with FAILED_PRECONDITION if the command already exited.
+	SignalExec(context.Context, *SignalExecRequest) (*SignalExecResponse, error)
 	mustEmbedUnimplementedWorkerServer()
 }
 
@@ -306,6 +445,21 @@ func (UnimplementedWorkerServer) GetActiveWorkloadStats(context.Context, *GetAct
 }
 func (UnimplementedWorkerServer) TerminateWorkload(context.Context, *TerminateWorkloadRequest) (*TerminateWorkloadResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method TerminateWorkload not implemented")
+}
+func (UnimplementedWorkerServer) CreateExec(context.Context, *CreateExecRequest) (*CreateExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method CreateExec not implemented")
+}
+func (UnimplementedWorkerServer) ReadExecOutput(*ReadExecOutputRequest, grpc.ServerStreamingServer[ReadExecOutputResponse]) error {
+	return status.Error(codes.Unimplemented, "method ReadExecOutput not implemented")
+}
+func (UnimplementedWorkerServer) WriteExecInput(grpc.ClientStreamingServer[WriteExecInputRequest, WriteExecInputResponse]) error {
+	return status.Error(codes.Unimplemented, "method WriteExecInput not implemented")
+}
+func (UnimplementedWorkerServer) WaitExec(context.Context, *WaitExecRequest) (*WaitExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method WaitExec not implemented")
+}
+func (UnimplementedWorkerServer) SignalExec(context.Context, *SignalExecRequest) (*SignalExecResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SignalExec not implemented")
 }
 func (UnimplementedWorkerServer) mustEmbedUnimplementedWorkerServer() {}
 func (UnimplementedWorkerServer) testEmbeddedByValue()                {}
@@ -436,6 +590,78 @@ func _Worker_TerminateWorkload_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Worker_CreateExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(CreateExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServer).CreateExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Worker_CreateExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServer).CreateExec(ctx, req.(*CreateExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Worker_ReadExecOutput_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(ReadExecOutputRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(WorkerServer).ReadExecOutput(m, &grpc.GenericServerStream[ReadExecOutputRequest, ReadExecOutputResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Worker_ReadExecOutputServer = grpc.ServerStreamingServer[ReadExecOutputResponse]
+
+func _Worker_WriteExecInput_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(WorkerServer).WriteExecInput(&grpc.GenericServerStream[WriteExecInputRequest, WriteExecInputResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type Worker_WriteExecInputServer = grpc.ClientStreamingServer[WriteExecInputRequest, WriteExecInputResponse]
+
+func _Worker_WaitExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(WaitExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServer).WaitExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Worker_WaitExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServer).WaitExec(ctx, req.(*WaitExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Worker_SignalExec_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SignalExecRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(WorkerServer).SignalExec(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Worker_SignalExec_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(WorkerServer).SignalExec(ctx, req.(*SignalExecRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Worker_ServiceDesc is the grpc.ServiceDesc for Worker service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -467,7 +693,30 @@ var Worker_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "TerminateWorkload",
 			Handler:    _Worker_TerminateWorkload_Handler,
 		},
+		{
+			MethodName: "CreateExec",
+			Handler:    _Worker_CreateExec_Handler,
+		},
+		{
+			MethodName: "WaitExec",
+			Handler:    _Worker_WaitExec_Handler,
+		},
+		{
+			MethodName: "SignalExec",
+			Handler:    _Worker_SignalExec_Handler,
+		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ReadExecOutput",
+			Handler:       _Worker_ReadExecOutput_Handler,
+			ServerStreams: true,
+		},
+		{
+			StreamName:    "WriteExecInput",
+			Handler:       _Worker_WriteExecInput_Handler,
+			ClientStreams: true,
+		},
+	},
 	Metadata: "internal/proto/ateworkerpb/ateworker.proto",
 }

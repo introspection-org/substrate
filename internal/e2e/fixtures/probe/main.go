@@ -736,7 +736,32 @@ func fetchOnce(ctx context.Context, client *http.Client, url string) error {
 	return nil
 }
 
+// execEcho is the probe run as a command in an actor: it writes its working
+// directory, its uid, the variable execEchoEnv and the actor's name to stderr,
+// copies stdin to stdout, and exits with code once stdin ends.
+func execEcho(code string) {
+	exitCode, err := strconv.Atoi(code)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	cwd, _ := os.Getwd()
+	actor, _ := os.ReadFile(identityFile)
+	fmt.Fprintf(os.Stderr, "cwd=%s uid=%d %s=%s actor=%s", cwd, os.Getuid(), execEchoEnv, os.Getenv(execEchoEnv), actor)
+	if _, err := io.Copy(os.Stdout, os.Stdin); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	os.Exit(exitCode)
+}
+
+// execEchoEnv is the environment variable execEcho reports.
+const execEchoEnv = "PROBE_EXEC"
+
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "exec-echo" {
+		execEcho(os.Args[2])
+	}
 	if len(os.Args) == 4 && os.Args[1] == "filesystem-child" {
 		if err := filesystemChild(os.Args[2], os.Args[3]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

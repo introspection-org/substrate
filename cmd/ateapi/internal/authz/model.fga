@@ -209,3 +209,7 @@ type actor
     # Lifecycle Operations
     define can_suspend: [user] or editor from parent_atespace
     define can_revert: [user] or editor from parent_atespace
+
+    # Run commands in the actor. An editor can already run any command as an
+    # actor of the atespace, by creating one from a template it wrote.
+    define can_exec: editor from parent_atespace

@@ -157,6 +157,22 @@ func Internal(format string, args ...any) *Error {
 	return newf(codes.Internal, format, args...)
 }
 
+// Relay returns the error for a call that a server made to another Substrate
+// server on a request's behalf, where the callee's answer is the request's
+// answer: an apierror with the code and message of the status in err. An err
+// that is not a gRPC status is returned as it is. Use it only where the
+// callee's codes are part of the caller's own contract; any other upstream
+// status is Internal.
+func Relay(err error) error {
+	if err == nil {
+		return nil
+	}
+	if s, ok := status.FromError(err); ok {
+		return &Error{code: s.Code(), err: errors.New(s.Message())}
+	}
+	return err
+}
+
 // Code returns the code err reaches the caller with, the same as
 // FromError(err).Code(): codes.OK for nil, and codes.Internal for an error that
 // is neither an apierror nor a context error. It never reads a gRPC status.

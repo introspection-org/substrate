@@ -59,23 +59,73 @@ func UnaryServerInterceptor(authorizer *Authorizer) grpc.UnaryServerInterceptor 
 	}
 }
 
-// streamRules lists the streaming RPCs ate-api-server serves; any other stream
-// is denied. ateapi.proto defines none (see
-// TestDefaultRPCPermissions_CoversEveryServedRPC). gRPC reflection is open to
-// any authenticated caller, like Kubernetes API discovery: it returns only the
-// served API schema, which is public in api/ateapi/v1/ateapi.proto.
-var streamRules = map[string]bool{
+// openStreams lists the streaming RPCs ate-api-server serves to any
+// authenticated caller. gRPC reflection is open like Kubernetes API discovery:
+// it returns only the served API schema, which is public in
+// api/ateapi/v1/ateapi.proto.
+var openStreams = map[string]bool{
 	grpc_reflection_v1.ServerReflection_ServerReflectionInfo_FullMethodName:      true,
 	grpc_reflection_v1alpha.ServerReflection_ServerReflectionInfo_FullMethodName: true,
 }
 
-// StreamServerInterceptor returns a gRPC stream interceptor that denies every
-// streaming RPC not in streamRules.
-func StreamServerInterceptor() grpc.StreamServerInterceptor {
+// StreamServerInterceptor returns a gRPC stream interceptor that enforces the
+// permission a streaming RPC registered with streamRule in
+// defaultRPCPermissions, using authorizer. It checks the stream's first
+// message before the handler receives it, so a server-streaming RPC is
+// authorized on its request and a client-streaming RPC on its first frame.
+// Every other stream is denied, except those in openStreams.
+func StreamServerInterceptor(authorizer *Authorizer) grpc.StreamServerInterceptor {
 	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
-		if !streamRules[info.FullMethod] {
+		if openStreams[info.FullMethod] {
+			return handler(srv, ss)
+		}
+		rule, registered := defaultRPCPermissions[info.FullMethod]
+		if !registered || !rule.stream {
 			return apierror.PermissionDenied("permission denied: no authorization rule for %s", info.FullMethod)
 		}
-		return handler(srv, ss)
+		ctx := ss.Context()
+		if IsBypassed(ctx) {
+			return handler(srv, ss)
+		}
+		// Authenticate first, so an unauthenticated caller gets Unauthenticated
+		// rather than a validation error for its first message.
+		if p, ok := principal.FromContext(ctx); !ok || p.ID == "" {
+			return apierror.Unauthenticated("unauthenticated: missing principal in context")
+		}
+		return handler(srv, &authorizedStream{ServerStream: ss, authorize: func(msg any) error {
+			checks, err := rule.extract(msg)
+			if err != nil {
+				return err
+			}
+			for _, c := range checks {
+				if err := authorizer.Check(ctx, c.relation, c.object); err != nil {
+					return err
+				}
+			}
+			return nil
+		}})
 	}
+}
+
+// authorizedStream authorizes the caller on the first message it receives. A
+// handler receives from one goroutine at a time, which is all that reads
+// authorized.
+type authorizedStream struct {
+	grpc.ServerStream
+	authorize  func(msg any) error
+	authorized bool
+}
+
+func (s *authorizedStream) RecvMsg(m any) error {
+	if err := s.ServerStream.RecvMsg(m); err != nil {
+		return err
+	}
+	if s.authorized {
+		return nil
+	}
+	if err := s.authorize(m); err != nil {
+		return err
+	}
+	s.authorized = true
+	return nil
 }

@@ -60,11 +60,14 @@ const (
 )
 
 // Harness is one ate-api and the fakes it talks to. Tests change and observe
-// ate-api only through Control and the harness's methods.
+// ate-api only through Control, Exec and the harness's methods.
 type Harness struct {
 	// Control is a client of ate-api's Control service. It opts in to preview
 	// features only in a harness created WithPreviewClient.
 	Control ateapi.ControlClient
+	// Exec is a client of ate-api's ExecService, authenticated as Control
+	// is. It opts in to preview features, which every ExecService RPC needs.
+	Exec ateapi.ExecServiceClient
 	// ObjectStore is the blob storage ate-api and the atelets share.
 	ObjectStore *ObjectStore
 	// Volumes is the CSI driver behind its ExternalVolumeClass and CsiDriver.
@@ -204,6 +207,7 @@ func New(t *testing.T, opts ...Option) *Harness {
 	t.Cleanup(srv.GRPC.Stop)
 
 	h.Control = h.ClientAs(clientName)
+	h.Exec = h.ExecAs(clientName)
 	return h
 }
 
@@ -238,11 +242,32 @@ func (h *Harness) EgressGateway() ateapi.ControlClient {
 // certificate for the SPIFFE ID id.
 func (h *Harness) controlClient(id string, opts ...grpc.DialOption) ateapi.ControlClient {
 	h.t.Helper()
+	return ateapi.NewControlClient(h.dialAs(id, opts...))
+}
+
+// ExecAs returns an ExecService client that authenticates as ClientAs(name)
+// does, so the default name is the client Control is. It opts in to preview
+// features, which every ExecService RPC needs.
+func (h *Harness) ExecAs(name string) ateapi.ExecServiceClient {
+	h.t.Helper()
+	return ateapi.NewExecServiceClient(h.dialAs(ClientID(name), preview.DialOptionsWithOptIn()...))
+}
+
+// ExecWithoutPreview returns an ExecService client that authenticates as
+// Control does and does not opt in to preview features.
+func (h *Harness) ExecWithoutPreview() ateapi.ExecServiceClient {
+	h.t.Helper()
+	return ateapi.NewExecServiceClient(h.dialAs(ClientID(clientName)))
+}
+
+// dialAs connects to ate-api with a certificate for the SPIFFE ID id.
+func (h *Harness) dialAs(id string, opts ...grpc.DialOption) *grpc.ClientConn {
+	h.t.Helper()
 	cert, err := h.pki.clientCert(id)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	return ateapi.NewControlClient(h.dialAteAPI(h.pki.clientTLS(cert), opts...))
+	return h.dialAteAPI(h.pki.clientTLS(cert), opts...)
 }
 
 // dialAteAPI connects to ate-api over TLS configured by tlsConfig. The

@@ -108,6 +108,8 @@ const (
 // Client wraps the gRPC ControlClient and ensures the port-forward connection is closed when done.
 type Client struct {
 	ateapi.ControlClient
+	// Exec is the ExecService client on the same connection.
+	Exec           ateapi.ExecServiceClient
 	conn           *grpc.ClientConn
 	cancel         func()
 	tracerProvider *sdktrace.TracerProvider
@@ -207,6 +209,7 @@ func dialDirect(ctx context.Context, kubeconfigPath, k8sContext, endpoint, token
 	}
 	return &Client{
 		ControlClient: ateapi.NewControlClient(conn),
+		Exec:          ateapi.NewExecServiceClient(conn),
 		conn:          conn,
 		cancel:        func() {},
 	}, nil
@@ -272,6 +275,7 @@ func dialPortForward(ctx context.Context, kubeconfigPath, k8sContext, tokenFile 
 
 	return &Client{
 		ControlClient: ateapi.NewControlClient(conn),
+		Exec:          ateapi.NewExecServiceClient(conn),
 		conn:          conn,
 		cancel:        stopForward,
 	}, nil

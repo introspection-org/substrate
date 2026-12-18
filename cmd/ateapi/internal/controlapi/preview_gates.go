@@ -58,9 +58,6 @@ func methodPreviewGate(md protoreflect.MethodDescriptor) (preview.Gate, error) {
 		return "", nil
 	}
 	gate := g.GetName()
-	if md.IsStreamingClient() || md.IsStreamingServer() {
-		return "", fmt.Errorf("%s: streaming methods cannot use preview_gate", md.FullName())
-	}
 	if gate == preview.All {
 		return "", fmt.Errorf("%s: preview gate %q names every gate", md.FullName(), gate)
 	}
