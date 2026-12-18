@@ -274,6 +274,7 @@ func do(ctx context.Context) error {
 	svr := grpc.NewServer(
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.UnaryInterceptor(ateinterceptors.InternalServerUnaryInterceptor),
+		grpc.StreamInterceptor(ateinterceptors.InternalServerStreamInterceptor),
 	)
 	ateworkerpb.RegisterWorkerServer(svr, ateworkerService)
 	reflection.Register(svr)

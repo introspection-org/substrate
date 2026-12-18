@@ -62,13 +62,20 @@ type runsc struct {
 //
 //	<combined globalFlags> -root <stateDir> <command> <subcommandFlags> <extraArgs> [<containerName>]
 func (r *runsc) buildArgs(command, containerName string, extraArgs ...string) []string {
+	return r.buildArgsOverriding(nil, command, containerName, extraArgs...)
+}
+
+// buildArgsOverriding is buildArgs with overrides placed after the configured
+// global flags, so an override wins over a configured flag of the same name.
+func (r *runsc) buildArgsOverriding(overrides []string, command, containerName string, extraArgs ...string) []string {
 	cfg := r.flags.get()
 	globalFlags := cfg.globalFlags(command)
 	subcommandFlags := cfg.subcommandFlags(command)
 
 	args := make([]string, 0,
-		len(globalFlags)+1+2+1+len(subcommandFlags)+len(extraArgs)+1)
+		len(globalFlags)+len(overrides)+1+2+1+len(subcommandFlags)+len(extraArgs)+1)
 	args = append(args, globalFlags...)
+	args = append(args, overrides...)
 	if r.enableCoreTags {
 		args = append(args, "--enable-core-tags")
 	}
@@ -373,10 +380,11 @@ const execPidPoll = 10 * time.Millisecond
 
 // execArgs builds the argv for `runsc exec <container>` of the process in
 // processPath. runsc writes its own log to file descriptor 3, apart from the
-// command's output.
+// command's output: the configured flags can send that log to stderr, which
+// here is the command's stderr, so the two flags that move it follow them.
 func (r *runsc) execArgs(containerName, processPath, pidPath string) []string {
-	args := []string{"--log-fd=3", "--alsologtostderr=false"}
-	return append(args, r.buildArgs("exec", containerName, "-process", processPath, "-internal-pid-file", pidPath)...)
+	logToFD := []string{"--log-fd=3", "--alsologtostderr=false"}
+	return r.buildArgsOverriding(logToFD, "exec", containerName, "-process", processPath, "-internal-pid-file", pidPath)
 }
 
 // startExec starts args in a running container, with env added to the

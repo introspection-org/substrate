@@ -51,9 +51,11 @@ const (
 func TestExecArgs(t *testing.T) {
 	r := &runsc{path: "/usr/bin/runsc", actorUID: "test-actor-123", actorDirs: testActorDirs, flags: mustFlagStore(t)}
 	got := r.execArgs("app", "/tmp/x/process.json", "/tmp/x/pid")
+	// The log flags follow the configured global flags, so they win over a
+	// configured --alsologtostderr.
 	want := []string{
-		"--log-fd=3", "--alsologtostderr=false",
 		"-global1", "-global2",
+		"--log-fd=3", "--alsologtostderr=false",
 		"-root", "/node/actors/test-actor-123/runsc-state",
 		"exec",
 		"-process", "/tmp/x/process.json",
