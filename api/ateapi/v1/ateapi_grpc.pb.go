@@ -2916,14 +2916,16 @@ type ExecServiceClient interface {
 	// started, with what reads its output, writes its input and waits for it.
 	//
 	// Fails with `FAILED_PRECONDITION` when the Actor is not RUNNING; resume it
-	// first. Fails with `ALREADY_EXISTS` when the Actor has an exec with
+	// first. Fails with `FAILED_PRECONDITION` when the Actor's ActorTemplate
+	// takes memory snapshots (`snapshot_config.preferred_fidelity` is `MEMORY`,
+	// the default): restoring a memory snapshot ends every command started in
+	// the Actor. Fails with `ALREADY_EXISTS` when the Actor has an exec with
 	// `exec_id`. Fails with `RESOURCE_EXHAUSTED` when the Actor has 128 execs
 	// that are running or have output that was not read; an exec that exited
 	// keeps its unread output for five minutes.
 	//
-	// A memory snapshot does not keep the command: after the Actor is suspended
-	// and resumed, its execs are gone, and every call that names one fails with
-	// `NOT_FOUND`.
+	// A suspend ends the command: after the Actor is suspended and resumed, its
+	// execs are gone, and every call that names one fails with `NOT_FOUND`.
 	CreateActorExec(ctx context.Context, in *CreateActorExecRequest, opts ...grpc.CallOption) (*CreateActorExecResponse, error)
 	// Stream what a command writes to stdout and stderr, until both end.
 	//
@@ -3041,14 +3043,16 @@ type ExecServiceServer interface {
 	// started, with what reads its output, writes its input and waits for it.
 	//
 	// Fails with `FAILED_PRECONDITION` when the Actor is not RUNNING; resume it
-	// first. Fails with `ALREADY_EXISTS` when the Actor has an exec with
+	// first. Fails with `FAILED_PRECONDITION` when the Actor's ActorTemplate
+	// takes memory snapshots (`snapshot_config.preferred_fidelity` is `MEMORY`,
+	// the default): restoring a memory snapshot ends every command started in
+	// the Actor. Fails with `ALREADY_EXISTS` when the Actor has an exec with
 	// `exec_id`. Fails with `RESOURCE_EXHAUSTED` when the Actor has 128 execs
 	// that are running or have output that was not read; an exec that exited
 	// keeps its unread output for five minutes.
 	//
-	// A memory snapshot does not keep the command: after the Actor is suspended
-	// and resumed, its execs are gone, and every call that names one fails with
-	// `NOT_FOUND`.
+	// A suspend ends the command: after the Actor is suspended and resumed, its
+	// execs are gone, and every call that names one fails with `NOT_FOUND`.
 	CreateActorExec(context.Context, *CreateActorExecRequest) (*CreateActorExecResponse, error)
 	// Stream what a command writes to stdout and stderr, until both end.
 	//

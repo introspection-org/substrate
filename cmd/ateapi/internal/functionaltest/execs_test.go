@@ -33,14 +33,16 @@ const (
 	otherExecID = "eeeeeeee-0000-4000-8000-000000000002"
 )
 
-// runningActorForExec returns the ref of a running actor on a new node.
+// runningActorForExec returns the ref of a running actor on a new node. Its
+// template takes no memory snapshots, so the actor may run commands.
 func runningActorForExec(t *testing.T, h *harness.Harness) (*ateapi.ObjectRef, *harness.Node) {
 	t.Helper()
 	as := h.CreateAtespace("team-a")
 	pool := h.CreateWorkerPool("pool1", nil)
 	node := h.Node("a")
 	h.AddWorker(pool, node)
-	return harness.ActorRef(h.RunningActor(as, h.NewTemplate(as, pool))), node
+	tmpl := h.NewTemplate(as, pool, harness.WithPreferredFidelity(ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS))
+	return harness.ActorRef(h.RunningActor(as, tmpl)), node
 }
 
 func createExec(t *testing.T, client ateapi.ExecServiceClient, actor *ateapi.ObjectRef, execID string) *ateapi.Exec {
@@ -237,6 +239,39 @@ func TestExec_ActorNotRunning(t *testing.T) {
 		if err := call(); status.Code(err) != codes.NotFound {
 			t.Errorf("%s on a missing actor = %v, want NotFound", name, err)
 		}
+	}
+}
+
+// An actor whose template takes memory snapshots runs no commands: restoring
+// a memory snapshot ends every command started in the actor. Starting a
+// command in one fails with FAILED_PRECONDITION, whether the template names
+// MEMORY or leaves the fidelity to its default. In an actor whose template
+// keeps volumes only, it succeeds.
+func TestCreateActorExec_MemorySnapshots(t *testing.T) {
+	t.Parallel()
+	h := harness.New(t)
+	as := h.CreateAtespace("team-a")
+	pool := h.CreateWorkerPool("pool1", nil)
+	// A worker executes one actor, and the test runs three.
+	for _, node := range []string{"a", "b", "c"} {
+		h.AddWorker(pool, h.Node(node))
+	}
+	create := func(tmpl *ateapi.ActorTemplate) error {
+		actor := harness.ActorRef(h.RunningActor(as, tmpl))
+		_, err := h.Exec.CreateActorExec(t.Context(), &ateapi.CreateActorExecRequest{Actor: actor, ExecId: testExecID, Spec: &ateapi.ExecSpec{Command: []string{"cat"}}})
+		return err
+	}
+
+	for name, tmpl := range map[string]*ateapi.ActorTemplate{
+		"the default fidelity": h.NewTemplate(as, pool),
+		"MEMORY":               h.NewTemplate(as, pool, harness.WithPreferredFidelity(ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_MEMORY)),
+	} {
+		if err := create(tmpl); status.Code(err) != codes.FailedPrecondition {
+			t.Errorf("CreateActorExec in an actor of a template with %s = %v, want FailedPrecondition", name, err)
+		}
+	}
+	if err := create(h.NewTemplate(as, pool, harness.WithPreferredFidelity(ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES))); err != nil {
+		t.Errorf("CreateActorExec in an actor of a template with VOLUMES: %v", err)
 	}
 }
 

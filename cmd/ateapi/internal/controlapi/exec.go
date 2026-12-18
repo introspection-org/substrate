@@ -37,6 +37,7 @@ import (
 // the Worker that executes the Actor.
 type execStore interface {
 	GetActor(ctx context.Context, actorRef resources.ActorRef) (*ateapi.Actor, error)
+	actorTemplateGetter
 }
 
 // ExecService implements ateapi.ExecService. Each RPC reads the Actor, and
@@ -62,9 +63,9 @@ type execTarget struct {
 	ref    *ateletpb.ExecRef
 }
 
-// target returns where the exec execID of the Actor is. An Actor that is not
-// RUNNING has no execs, which notRunning turns into the RPC's error.
-func (s *ExecService) target(ctx context.Context, actor *ateapi.ObjectRef, execID string, notRunning func(format string, args ...any) *apierror.Error) (*execTarget, error) {
+// runningActor returns the stored Actor. An Actor that is not RUNNING has no
+// execs, which notRunning turns into the RPC's error.
+func (s *ExecService) runningActor(ctx context.Context, actor *ateapi.ObjectRef, notRunning func(format string, args ...any) *apierror.Error) (*ateapi.Actor, error) {
 	actorRef := resources.ActorRefFromObjectRef(actor)
 	stored, err := s.store.GetActor(ctx, actorRef)
 	if errors.Is(err, store.ErrNotFound) {
@@ -75,6 +76,39 @@ func (s *ExecService) target(ctx context.Context, actor *ateapi.ObjectRef, execI
 	if state := stored.GetStatus().GetState(); state != ateapi.ActorState_ACTOR_STATE_RUNNING {
 		return nil, notRunning("Actor %s is %s, and only a RUNNING Actor has execs", actorRef, state)
 	}
+	return stored, nil
+}
+
+// refuseMemorySnapshots fails when the Actor's template takes memory
+// snapshots. Restoring one ends every command started in the Actor, so a
+// command and a memory snapshot do not go together.
+func (s *ExecService) refuseMemorySnapshots(ctx context.Context, stored *ateapi.Actor) error {
+	template, err := resolveActorTemplate(ctx, s.store, stored)
+	if err != nil {
+		return err
+	}
+	switch template.GetSnapshotConfig().GetPreferredFidelity() {
+	case ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_VOLUMES, ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS:
+		return nil
+	}
+	return apierror.FailedPrecondition(
+		"Actor %s takes memory snapshots, and a memory snapshot does not keep a command; run commands in an Actor whose ActorTemplate sets snapshot_config.preferred_fidelity to ROOTFS or VOLUMES",
+		resources.ActorRefFromActor(stored))
+}
+
+// target returns where the exec execID of the Actor is. An Actor that is not
+// RUNNING has no execs, which notRunning turns into the RPC's error.
+func (s *ExecService) target(ctx context.Context, actor *ateapi.ObjectRef, execID string, notRunning func(format string, args ...any) *apierror.Error) (*execTarget, error) {
+	stored, err := s.runningActor(ctx, actor, notRunning)
+	if err != nil {
+		return nil, err
+	}
+	return s.targetOf(stored, execID)
+}
+
+// targetOf returns where the exec execID of the stored, RUNNING Actor is.
+func (s *ExecService) targetOf(stored *ateapi.Actor, execID string) (*execTarget, error) {
+	actorRef := resources.ActorRefFromActor(stored)
 	assignment := stored.GetStatus().GetWorkerAssignment()
 	conn, err := s.dialer.DialForAteletOnNode(assignment.GetNodeName())
 	if errors.Is(err, ErrNoAteletOnNode) {
@@ -139,7 +173,14 @@ func (s *ExecService) CreateActorExec(ctx context.Context, req *ateapi.CreateAct
 	if errs := apivalidation.ValidateCreateActorExecRequest(ctx, s.gates, req); len(errs) > 0 {
 		return nil, resources.ToAPIError(errs)
 	}
-	target, err := s.target(ctx, req.GetActor(), req.GetExecId(), apierror.FailedPrecondition)
+	stored, err := s.runningActor(ctx, req.GetActor(), apierror.FailedPrecondition)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.refuseMemorySnapshots(ctx, stored); err != nil {
+		return nil, err
+	}
+	target, err := s.targetOf(stored, req.GetExecId())
 	if err != nil {
 		return nil, err
 	}

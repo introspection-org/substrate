@@ -44,6 +44,17 @@ const (
 // TemplateOption customizes a template created by NewTemplate.
 type TemplateOption func(*ateapi.ActorTemplate)
 
+// WithPreferredFidelity sets the highest fidelity a snapshot of the
+// template's actors holds.
+func WithPreferredFidelity(fidelity ateapi.SnapshotFidelity) TemplateOption {
+	return func(tmpl *ateapi.ActorTemplate) {
+		if tmpl.SnapshotConfig == nil {
+			tmpl.SnapshotConfig = &ateapi.SnapshotConfig{}
+		}
+		tmpl.SnapshotConfig.PreferredFidelity = fidelity
+	}
+}
+
 // WithExternalVolume gives the template an external volume, provisioned by
 // the harness's volume plugin and mounted at mountPath in its container.
 func (h *Harness) WithExternalVolume(name, mountPath string) TemplateOption {

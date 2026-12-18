@@ -875,9 +875,13 @@ Every RPC requires `can_exec` on the actor (see
 execs. On a `microvm` actor every RPC returns `UNIMPLEMENTED`.
 
 A command belongs to one activation of the actor. Suspending, reverting or
-deleting the actor, or a crash, ends its commands, and a `MEMORY` snapshot
-does not keep them: after a resume, a call that names an earlier exec returns
-`NOT_FOUND`.
+deleting the actor, or a crash, ends its commands: after a resume, a call that
+names an earlier exec returns `NOT_FOUND`.
+
+An actor that takes memory snapshots runs no commands, because restoring a
+memory snapshot ends every command started in the actor. `CreateActorExec`
+returns `FAILED_PRECONDITION` unless the actor's template sets
+`snapshotConfig.preferredFidelity` to `ROOTFS` or `VOLUMES`.
 
 #### `CreateActorExec`
 Starts a command and returns once it is started.
@@ -888,7 +892,7 @@ Starts a command and returns once it is started.
     *   `spec.container`: (Optional) the container to run in. Defaults to the template's first container.
     *   `spec.env`: (Optional) up to 32 variables added to the container's environment, replacing variables with the same name.
 *   **Response:** the `Exec`, with `status.state` `EXEC_STATE_RUNNING`.
-*   **Errors:** `FAILED_PRECONDITION` if the actor is not running. `NOT_FOUND` if the actor or the container does not exist. `ALREADY_EXISTS` if the actor has an exec with `exec_id`. `RESOURCE_EXHAUSTED` if the actor has 128 execs that are running or hold unread output.
+*   **Errors:** `FAILED_PRECONDITION` if the actor is not running, or its template takes memory snapshots. `NOT_FOUND` if the actor or the container does not exist. `ALREADY_EXISTS` if the actor has an exec with `exec_id`. `RESOURCE_EXHAUSTED` if the actor has 128 execs that are running or hold unread output.
 
 A program that cannot be started, such as one that does not exist, is not an
 error of `CreateActorExec`: the exec exits with a non-zero `exit_code`.

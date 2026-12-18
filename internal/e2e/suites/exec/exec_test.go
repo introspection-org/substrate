@@ -94,7 +94,9 @@ func TestActorExec(t *testing.T) {
 	defer cancel()
 	clients := e2e.GetClients()
 	execs := clients.SubstrateAPI.Exec
-	atespace, template := e2e.DeployProbe(t, "exec")
+	// An actor that takes memory snapshots runs no commands, so the probe's
+	// template keeps the root filesystem only.
+	atespace, template := e2e.DeployProbe(t, "exec", e2e.WithProbeFidelity(ateapi.SnapshotFidelity_SNAPSHOT_FIDELITY_ROOTFS))
 	actorName := "exec-actor"
 	actor := createAndResumeActor(t, ctx, clients, atespace, template.GetMetadata().GetName(), actorName)
 
