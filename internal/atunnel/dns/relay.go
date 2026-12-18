@@ -35,8 +35,11 @@ const (
 
 // Relay validates and forwards UDP and TCP DNS queries to the worker pod's
 // resolvers. It listens in the sandbox's gateway netns and dials from the
-// worker's netns.
+// worker's netns. A synthetic relay answers the queries itself instead.
 type Relay struct {
+	// synthetic makes the relay answer every query itself. It then has no
+	// upstreams.
+	synthetic bool
 	upstreams []string
 
 	// dialer reaches upstream resolvers from the worker namespace.
@@ -62,6 +65,14 @@ func NewRelay(resolvConfPath string, meter metric.Meter) (*Relay, error) {
 		return nil, err
 	}
 	return r, nil
+}
+
+// NewSyntheticRelay returns a relay that answers every query itself, as
+// [syntheticAnswer] describes. It forwards nothing, reads no egress policy,
+// and reports no metrics.
+func NewSyntheticRelay() *Relay {
+	slog.Info("DNS relay configured to answer every query itself")
+	return &Relay{synthetic: true, dialer: &net.Dialer{}, listenPacket: net.ListenPacket}
 }
 
 func normalizeAddr(addr net.Addr) string {
@@ -113,5 +124,5 @@ func NewRelayForUpstreams(upstreams []string) (*Relay, error) {
 // serveOn serves DNS on netC's sockets, which the caller has already bound,
 // and dials upstreams with netC's dialer.
 func (r *Relay) serveOn(ctx context.Context, netC *netConn, policy PolicySource) (*Server, error) {
-	return newServer(ctx, &serverConfig{upstreams: r.upstreams, policy: policy, metrics: r.metrics}, netC)
+	return newServer(ctx, &serverConfig{synthetic: r.synthetic, upstreams: r.upstreams, policy: policy, metrics: r.metrics}, netC)
 }

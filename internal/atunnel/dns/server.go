@@ -25,6 +25,8 @@ import (
 )
 
 type serverConfig struct {
+	// synthetic answers every query without consulting policy or upstreams.
+	synthetic bool
 	upstreams []string
 	// policy supplies the actor's egress policy, which each query is checked
 	// against. Nil refuses every query.
@@ -83,6 +85,7 @@ func newServer(
 	s.pendingRequests = newPendingRequests(s.limiter, pool)
 	// The check fetches with serveCtx, so that Stop cancels one in progress.
 	s.dns = newDNSHandler(s.pendingRequests, s.limiter, egressPolicyCheck(serveCtx, config.policy), config.metrics)
+	s.dns.synthetic = config.synthetic
 	s.udp = newUDPHandler(netC.udp, pool, udpAddrs, s.dns, s.pendingRequests)
 	s.tcp = newTCPHandler(config.upstreams, netC.tcpListener, netC.dialer, s.dns, s.limiter)
 

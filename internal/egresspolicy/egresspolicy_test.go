@@ -569,6 +569,7 @@ func TestValidateDNSEgressPolicy(t *testing.T) {
 		wantErr bool
 	}{
 		{mode: DNSEgressPolicyEnforceInAtunnel, wantErr: false},
+		{mode: DNSEgressPolicySynthetic, wantErr: false},
 		{mode: "", wantErr: true},
 		{mode: "unknown", wantErr: true},
 	}

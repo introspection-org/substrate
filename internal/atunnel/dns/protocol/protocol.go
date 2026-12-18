@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"net/netip"
 
 	"golang.org/x/net/dns/dnsmessage"
 )
@@ -320,26 +321,71 @@ func responseHeader(hdr dnsmessage.Header, rcode dnsmessage.RCode) dnsmessage.He
 // lifetime from that record (RFC 2308 section 5), so they do not cache this
 // one; without an SOA record some, such as dnspython, cache it indefinitely.
 func NXDomainPacket(hdr dnsmessage.Header, q dnsmessage.Question) []byte {
+	return negativePacket(hdr, q, dnsmessage.RCodeNameError)
+}
+
+// NoDataPacket returns a serialized response that tells the client the name
+// in q exists and has no record of the type asked for. It carries the same
+// SOA record as [NXDomainPacket], so resolvers do not cache it either.
+func NoDataPacket(hdr dnsmessage.Header, q dnsmessage.Question) []byte {
+	return negativePacket(hdr, q, dnsmessage.RCodeSuccess)
+}
+
+func negativePacket(hdr dnsmessage.Header, q dnsmessage.Question, rcode dnsmessage.RCode) []byte {
 	root := dnsmessage.MustNewName(".")
-	b := dnsmessage.NewBuilder(nil, responseHeader(hdr, dnsmessage.RCodeNameError))
+	b := dnsmessage.NewBuilder(nil, responseHeader(hdr, rcode))
 	if err := b.StartQuestions(); err != nil {
-		return ErrorPacket(hdr, dnsmessage.RCodeNameError, &q)
+		return ErrorPacket(hdr, rcode, &q)
 	}
 	if err := b.Question(q); err != nil {
-		return ErrorPacket(hdr, dnsmessage.RCodeNameError, &q)
+		return ErrorPacket(hdr, rcode, &q)
 	}
 	if err := b.StartAuthorities(); err != nil {
-		return ErrorPacket(hdr, dnsmessage.RCodeNameError, &q)
+		return ErrorPacket(hdr, rcode, &q)
 	}
 	if err := b.SOAResource(
 		dnsmessage.ResourceHeader{Name: root, Class: dnsmessage.ClassINET, TTL: 0},
 		dnsmessage.SOAResource{NS: root, MBox: root, MinTTL: 0},
 	); err != nil {
-		return ErrorPacket(hdr, dnsmessage.RCodeNameError, &q)
+		return ErrorPacket(hdr, rcode, &q)
 	}
 	out, err := b.Finish()
 	if err != nil {
-		return ErrorPacket(hdr, dnsmessage.RCodeNameError, &q)
+		return ErrorPacket(hdr, rcode, &q)
+	}
+	return out
+}
+
+// AddressPacket returns a serialized response that answers the A or AAAA
+// question q with addr.
+func AddressPacket(hdr dnsmessage.Header, q dnsmessage.Question, addr netip.Addr, ttl uint32) []byte {
+	b := dnsmessage.NewBuilder(nil, responseHeader(hdr, dnsmessage.RCodeSuccess))
+	b.EnableCompression()
+	if err := b.StartQuestions(); err != nil {
+		return ErrorPacket(hdr, dnsmessage.RCodeServerFailure, &q)
+	}
+	if err := b.Question(q); err != nil {
+		return ErrorPacket(hdr, dnsmessage.RCodeServerFailure, &q)
+	}
+	if err := b.StartAnswers(); err != nil {
+		return ErrorPacket(hdr, dnsmessage.RCodeServerFailure, &q)
+	}
+	resHdr := dnsmessage.ResourceHeader{Name: q.Name, Class: dnsmessage.ClassINET, TTL: ttl}
+	var err error
+	switch {
+	case q.Type == dnsmessage.TypeA && addr.Is4():
+		err = b.AResource(resHdr, dnsmessage.AResource{A: addr.As4()})
+	case q.Type == dnsmessage.TypeAAAA && addr.Is6():
+		err = b.AAAAResource(resHdr, dnsmessage.AAAAResource{AAAA: addr.As16()})
+	default:
+		return ErrorPacket(hdr, dnsmessage.RCodeServerFailure, &q)
+	}
+	if err != nil {
+		return ErrorPacket(hdr, dnsmessage.RCodeServerFailure, &q)
+	}
+	out, err := b.Finish()
+	if err != nil {
+		return ErrorPacket(hdr, dnsmessage.RCodeServerFailure, &q)
 	}
 	return out
 }
