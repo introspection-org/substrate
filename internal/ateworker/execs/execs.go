@@ -34,8 +34,10 @@ const (
 	MaxPerActor = 128
 	// Retention is how long an exited command and its unread output are kept.
 	Retention = 5 * time.Minute
-	// chunkBytes is the most output one chunk carries.
-	chunkBytes = 32 << 10
+	// chunkBytes is the most output one chunk carries: half of sentBytes, so
+	// that a reader cut off with two chunks on their way can ask for both
+	// again.
+	chunkBytes = sentBytes / 2
 )
 
 // Stream names an output stream of a command.

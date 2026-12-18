@@ -218,6 +218,43 @@ func TestSentOutputIsKeptForAReaderToAskAgain(t *testing.T) {
 	}
 }
 
+func TestAReaderCutOffGetsAgainTheTwoChunksOnTheirWay(t *testing.T) {
+	s := NewSet(t.Context())
+	e, cmd := mustStart(t, s, "a")
+	cmd.stdout.Write(bytes.Repeat([]byte("x"), 100<<10))
+	cmd.exit <- 0
+
+	// The reader is handed three chunks of stdout and its connection is cut
+	// before the last two arrive.
+	var handed []Chunk
+	cut := errors.New("the connection is cut")
+	err := e.Read(t.Context(), nil, nil, func(c Chunk) error {
+		if c.Stream != Stdout {
+			return nil
+		}
+		handed = append(handed, c)
+		if len(handed) == 3 {
+			return cut
+		}
+		return nil
+	})
+	if err == nil {
+		t.Fatal("Read = nil, want the reader's error")
+	}
+	if len(handed) != 3 {
+		t.Fatalf("the reader was handed %d chunks, want 3", len(handed))
+	}
+
+	from := handed[1].Offset
+	stdout, _ := readAll(t, e, &from, nil)
+	if stdout[0].Offset != from {
+		t.Errorf("the next read starts at %d, want %d: the two chunks on their way are lost", stdout[0].Offset, from)
+	}
+	if got, want := len(joined(stdout)), 100<<10-int(from); got != want {
+		t.Errorf("the next read returned %d bytes, want %d", got, want)
+	}
+}
+
 func TestASecondReaderEndsTheFirst(t *testing.T) {
 	s := NewSet(t.Context())
 	e, cmd := mustStart(t, s, "a")
