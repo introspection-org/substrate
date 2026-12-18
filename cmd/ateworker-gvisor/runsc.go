@@ -19,15 +19,22 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/opencontainers/runtime-spec/specs-go"
+	"go.ate.dev/substrate/internal/apierror"
+	"go.ate.dev/substrate/internal/ateworker/execs"
 	"go.ate.dev/substrate/internal/ocispec"
 	"go.ate.dev/substrate/internal/proto/ateworkerpb"
 	"go.ate.dev/substrate/internal/sizing"
@@ -353,4 +360,142 @@ func (r *runsc) cmdWaitRestore(ctx context.Context, containerName string) error 
 // `--fs-restore-image-path` completes for the given container.
 func (r *runsc) cmdWaitFSRestore(ctx context.Context, containerName string) error {
 	return r.runWait(ctx, containerName, "-fsrestore")
+}
+
+// execOutputDelay is how long a command's output is still collected after the
+// command exited. A process the command left behind can hold the output open
+// for longer than that.
+const execOutputDelay = 2 * time.Second
+
+// execPidPoll is how often execPid looks for the pid of a command that is
+// starting.
+const execPidPoll = 10 * time.Millisecond
+
+// execArgs builds the argv for `runsc exec <container>` of the process in
+// processPath. runsc writes its own log to file descriptor 3, apart from the
+// command's output.
+func (r *runsc) execArgs(containerName, processPath, pidPath string) []string {
+	args := []string{"--log-fd=3", "--alsologtostderr=false"}
+	return append(args, r.buildArgs("exec", containerName, "-process", processPath, "-internal-pid-file", pidPath)...)
+}
+
+// startExec starts args in a running container, with env added to the
+// container's environment, and returns once `runsc exec` runs. The command
+// writes to stdout and stderr. It ends with the sandbox.
+func (r *runsc) startExec(containerName string, args, env []string, stdout, stderr io.Writer) (_ *execs.Process, err error) {
+	i := slices.IndexFunc(r.containers, func(c *ateworkerpb.Container) bool { return c.GetName() == containerName })
+	if i < 0 {
+		return nil, apierror.NotFound("the actor has no container %q", containerName)
+	}
+	dir, err := os.MkdirTemp("", "ate-exec-")
+	if err != nil {
+		return nil, fmt.Errorf("while creating the exec directory: %w", err)
+	}
+	defer func() {
+		if err == nil {
+			return
+		}
+		if rmErr := os.RemoveAll(dir); rmErr != nil {
+			slog.Warn("Failed to remove the exec directory", slog.String("actorUID", r.actorUID), slog.Any("err", rmErr))
+		}
+	}()
+	processPath := filepath.Join(dir, "process.json")
+	pidPath := filepath.Join(dir, "pid")
+	process, err := json.Marshal(ocispec.ExecProcess(r.containers[i], args, env))
+	if err != nil {
+		return nil, fmt.Errorf("while marshaling the exec process: %w", err)
+	}
+	if err := os.WriteFile(processPath, process, 0o600); err != nil {
+		return nil, fmt.Errorf("while writing the exec process: %w", err)
+	}
+	stdinRead, stdinWrite, err := os.Pipe()
+	if err != nil {
+		return nil, fmt.Errorf("while creating the exec stdin pipe: %w", err)
+	}
+	defer stdinRead.Close()
+
+	// The command outlives the RPC that starts it.
+	cmd := r.command(context.Background(), r.execArgs(containerName, processPath, pidPath))
+	cmd.Stdin = stdinRead
+	cmd.Stdout = stdout
+	cmd.Stderr = stderr
+	cmd.ExtraFiles = []*os.File{os.Stderr}
+	cmd.WaitDelay = execOutputDelay
+	if err := cmd.Start(); err != nil {
+		stdinWrite.Close()
+		return nil, fmt.Errorf("while starting `runsc exec`: %w", err)
+	}
+	exited := make(chan struct{})
+	return &execs.Process{
+		Stdin: stdinWrite,
+		Wait: func() int32 {
+			// A non-zero exit is the command's result, not a failure to wait.
+			var exit *exec.ExitError
+			if err := cmd.Wait(); err != nil && !errors.As(err, &exit) {
+				slog.Warn("Waiting for `runsc exec` failed", slog.String("actorUID", r.actorUID), slog.Any("err", err))
+			}
+			close(exited)
+			if err := os.RemoveAll(dir); err != nil {
+				slog.Warn("Failed to remove the exec directory", slog.String("actorUID", r.actorUID), slog.Any("err", err))
+			}
+			return execExitCode(cmd.ProcessState)
+		},
+		Kill: func(ctx context.Context) error {
+			pid, err := execPid(ctx, pidPath, exited)
+			if err != nil {
+				return err
+			}
+			return r.cmdKillProcess(ctx, containerName, pid, "KILL")
+		},
+	}, nil
+}
+
+// execPid returns the pid `runsc exec` wrote to path: the command's, inside
+// the sandbox. runsc writes it once the sandbox started the command, which is
+// after `runsc exec` itself started, so execPid waits for it, until ctx ends
+// or `runsc exec` exited without writing one.
+func execPid(ctx context.Context, path string, exited <-chan struct{}) (string, error) {
+	poll := time.NewTicker(execPidPoll)
+	defer poll.Stop()
+	for {
+		content, err := os.ReadFile(path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("while reading the exec pid: %w", err)
+		}
+		// A file that does not hold a number yet is one runsc is writing.
+		pid := strings.TrimSpace(string(content))
+		if _, notANumber := strconv.Atoi(pid); err == nil && notANumber == nil {
+			return pid, nil
+		}
+		select {
+		case <-poll.C:
+		case <-exited:
+			return "", apierror.FailedPrecondition("the command exited before it started in the sandbox")
+		case <-ctx.Done():
+			return "", fmt.Errorf("while waiting for the command to start: %w", ctx.Err())
+		}
+	}
+}
+
+// execExitCode returns the exit code of the command `runsc exec` ran. runsc
+// exits with the command's exit code, or with 128 plus the signal number
+// when a signal ended the command. A signal that ended runsc itself is
+// reported the same way.
+func execExitCode(state *os.ProcessState) int32 {
+	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+		return 128 + int32(status.Signal())
+	}
+	return int32(state.ExitCode())
+}
+
+// cmdKillProcess sends signal to one process of the container. pid is the
+// process's ID inside the sandbox.
+func (r *runsc) cmdKillProcess(ctx context.Context, containerName, pid, signal string) error {
+	cmd := r.command(ctx, r.buildArgs("kill", "", "-pid", pid, containerName, signal))
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("while running `runsc kill -pid`: %w", err)
+	}
+	return nil
 }

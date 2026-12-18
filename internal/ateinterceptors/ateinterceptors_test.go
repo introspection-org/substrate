@@ -221,6 +221,129 @@ func TestInternalServerUnaryInterceptorCodes(t *testing.T) {
 	}
 }
 
+func TestInternalServerStreamInterceptorCodes(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		handlerErr error
+		wantCode   codes.Code
+		wantMsg    string
+	}{
+		{
+			name:     "no error",
+			wantCode: codes.OK,
+		},
+		{
+			name:       "wrapped apierror keeps its code",
+			handlerErr: fmt.Errorf("while reading: %w", apierror.NotFound("exec not found")),
+			wantCode:   codes.NotFound,
+			wantMsg:    "exec not found",
+		},
+		{
+			name:       "upstream status becomes Internal",
+			handlerErr: fmt.Errorf("while calling worker: %w", status.Error(codes.Unavailable, "backend down")),
+			wantCode:   codes.Internal,
+			wantMsg:    "while calling worker: rpc error: code = Unavailable desc = backend down",
+		},
+		{
+			name:       "context error keeps the context's code",
+			handlerErr: context.Canceled,
+			wantCode:   codes.Canceled,
+			wantMsg:    "context canceled",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			handler := func(any, grpc.ServerStream) error { return tt.handlerErr }
+			err := InternalServerStreamInterceptor(nil, contextStream{ctx: t.Context()}, &grpc.StreamServerInfo{FullMethod: "/test.Service/Method"}, handler)
+			st, _ := status.FromError(err)
+			if st.Code() != tt.wantCode || st.Message() != tt.wantMsg {
+				t.Errorf("status = %v %q, want %v %q", st.Code(), st.Message(), tt.wantCode, tt.wantMsg)
+			}
+		})
+	}
+}
+
+// The stream interceptor of ateapi maps a handler's error to the status a
+// client reads as the unary one does, and logs the call without the messages
+// the stream carried.
+func TestServerStreamInterceptor(t *testing.T) {
+	info := &grpc.StreamServerInfo{FullMethod: "/test.Service/Method"}
+	cause := errors.New("row version 4 != 5")
+	for _, tt := range []struct {
+		name             string
+		includeDebugInfo bool
+		handlerErr       error
+		wantCode         codes.Code
+		wantMsg          string
+		wantDebugDetail  string
+	}{
+		{
+			name:     "no error",
+			wantCode: codes.OK,
+		},
+		{
+			name:       "wrapped apierror keeps its code",
+			handlerErr: fmt.Errorf("while reading: %w", apierror.NotFound("exec not found")),
+			wantCode:   codes.NotFound,
+			wantMsg:    "exec not found",
+		},
+		{
+			name:             "cause attached as DebugInfo when enabled",
+			includeDebugInfo: true,
+			handlerErr:       apierror.Aborted("please retry").WithCause(cause),
+			wantCode:         codes.Aborted,
+			wantMsg:          "please retry",
+			wantDebugDetail:  "please retry: row version 4 != 5",
+		},
+		{
+			name:       "cause omitted from the status when disabled",
+			handlerErr: apierror.Aborted("please retry").WithCause(cause),
+			wantCode:   codes.Aborted,
+			wantMsg:    "please retry",
+		},
+		{
+			name:       "other errors become Internal",
+			handlerErr: errors.New("disk on fire"),
+			wantCode:   codes.Internal,
+			wantMsg:    "internal server error: disk on fire",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			log := captureDefaultLog(t)
+			handler := func(_ any, ss grpc.ServerStream) error {
+				return tt.handlerErr
+			}
+			err := NewServerStreamInterceptor(tt.includeDebugInfo)(nil, contextStream{ctx: t.Context()}, info, handler)
+			st, _ := status.FromError(err)
+			if st.Code() != tt.wantCode || st.Message() != tt.wantMsg {
+				t.Errorf("status = %v %q, want %v %q", st.Code(), st.Message(), tt.wantCode, tt.wantMsg)
+			}
+			var debugDetail string
+			for _, detail := range st.Details() {
+				if info, ok := detail.(*epb.DebugInfo); ok {
+					debugDetail = info.GetDetail()
+				}
+			}
+			if debugDetail != tt.wantDebugDetail {
+				t.Errorf("DebugInfo = %q, want %q", debugDetail, tt.wantDebugDetail)
+			}
+			if !strings.Contains(log.String(), "Handle streaming RPC") || !strings.Contains(log.String(), info.FullMethod) {
+				t.Errorf("log = %q, want a record of the call with its method", log.String())
+			}
+			if tt.handlerErr != nil && !strings.Contains(log.String(), tt.handlerErr.Error()) {
+				t.Errorf("log = %q, want the handler's error %q", log.String(), tt.handlerErr)
+			}
+		})
+	}
+}
+
+// contextStream is a server stream that only has a context.
+type contextStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s contextStream) Context() context.Context { return s.ctx }
+
 type trailerStream struct {
 	method   string
 	trailers metadata.MD

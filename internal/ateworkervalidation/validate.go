@@ -146,3 +146,50 @@ func createOp() operation.Operation {
 func ateDeepEqual[T any](a, b T) bool {
 	return resources.DeepEqual(a, b)
 }
+
+// ValidateCreateExecRequest validates req at the RPC edge.
+func ValidateCreateExecRequest(ctx context.Context, req *ateworkerpb.CreateExecRequest) error {
+	if errs := Validate_CreateExecRequest(ctx, createOp(), nil, req, nil); len(errs) > 0 {
+		return resources.ToAPIError(errs)
+	}
+	return nil
+}
+
+// ValidateReadExecOutputRequest validates req at the RPC edge.
+func ValidateReadExecOutputRequest(ctx context.Context, req *ateworkerpb.ReadExecOutputRequest) error {
+	if errs := Validate_ReadExecOutputRequest(ctx, createOp(), nil, req, nil); len(errs) > 0 {
+		return resources.ToAPIError(errs)
+	}
+	return nil
+}
+
+// ValidateWriteExecInputRequest validates one frame of the stream at the RPC
+// edge.
+func ValidateWriteExecInputRequest(ctx context.Context, req *ateworkerpb.WriteExecInputRequest) error {
+	if errs := Validate_WriteExecInputRequest(ctx, createOp(), nil, req, nil); len(errs) > 0 {
+		return resources.ToAPIError(errs)
+	}
+	return nil
+}
+
+// ValidateWaitExecRequest validates req at the RPC edge.
+func ValidateWaitExecRequest(ctx context.Context, req *ateworkerpb.WaitExecRequest) error {
+	if errs := Validate_WaitExecRequest(ctx, createOp(), nil, req, nil); len(errs) > 0 {
+		return resources.ToAPIError(errs)
+	}
+	return nil
+}
+
+// ValidateSignalExecRequest validates req at the RPC edge.
+func ValidateSignalExecRequest(ctx context.Context, req *ateworkerpb.SignalExecRequest) error {
+	if errs := Validate_SignalExecRequest(ctx, createOp(), nil, req, nil); len(errs) > 0 {
+		return resources.ToAPIError(errs)
+	}
+	return nil
+}
+
+// ValidateCustom_ExecInputChunk holds a frame to the rule every hop of the
+// exec path shares through internal/resources.
+func ValidateCustom_ExecInputChunk(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *ateworkerpb.ExecInputChunk) field.ErrorList {
+	return resources.ValidateExecInputChunk(fldPath, value.GetData(), value.GetEof())
+}

@@ -65,6 +65,7 @@ const (
 	RelationCanResume               = "can_resume"
 	RelationCanSuspend              = "can_suspend"
 	RelationCanRevert               = "can_revert"
+	RelationCanExec                 = "can_exec"
 	RelationCanDrain                = "can_drain"
 	RelationCanListActorAssignments = "can_list_actor_assignments"
 	RelationCanCreateAccessPolicy   = "can_create_access_policy"

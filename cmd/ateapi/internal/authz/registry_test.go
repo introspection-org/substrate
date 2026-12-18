@@ -803,10 +803,11 @@ func TestDefaultRPCPermissions_CoversEveryServedRPC(t *testing.T) {
 		for j := range methods.Len() {
 			m := methods.Get(j)
 			fullMethod := "/" + string(sd.FullName()) + "/" + string(m.Name())
-			if m.IsStreamingClient() || m.IsStreamingServer() {
-				// StreamServerInterceptor denies any stream not in streamRules,
-				// and has no per-request checks like defaultRPCPermissions.
-				t.Errorf("%s is a streaming RPC, which StreamServerInterceptor denies", fullMethod)
+			// StreamServerInterceptor enforces only a rule made with
+			// streamRule, and UnaryServerInterceptor never sees a stream.
+			streaming := m.IsStreamingClient() || m.IsStreamingServer()
+			if r, ok := defaultRPCPermissions[fullMethod]; ok && r.stream != streaming {
+				t.Errorf("%s: streaming = %v, but its rule has stream = %v; a streaming RPC needs streamRule, and a unary one rule", fullMethod, streaming, r.stream)
 			}
 			served[fullMethod] = true
 		}

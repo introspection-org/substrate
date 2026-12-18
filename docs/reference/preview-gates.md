@@ -36,6 +36,14 @@ Using a gated feature in the Control API requires enabling the gate on the serve
 <!-- BEGIN GENERATED: preview-gates -->
 <!-- Do not edit this section by hand. Edit internal/preview/preview.go and run hack/update/codegen.sh. -->
 
+### `ActorExec`
+
+Runs commands in running actors through `ExecService` (`CreateActorExec`, `ReadActorExecOutput`, `WriteActorExecInput`, `WaitActorExec`, and `SignalActorExec`). Only gVisor actors are served.
+
+- Enable: `--preview=ActorExec` on the server and client opt-in (`kubectl ate --preview` or `Ate-Preview-Allowed: true`).
+- Version: introduced in v1.2 (off by default).
+- Docs: [ExecService](api-guide.md#service-substrateateapiv1execservice)
+
 ### `ActorIPv6`
 
 Adds IPv6 to actor networks on workers whose Pods have an IPv6 address (required on IPv6-only clusters). Actor networks retain their private IPv4 link for ingress, DNS, and wakeup probes, so applications must listen on IPv4 or a dual-stack socket.

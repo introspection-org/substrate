@@ -168,10 +168,19 @@ type rpcRule struct {
 	// authorizedInHandler, when set, says how the RPC's handler authorizes
 	// the caller; the interceptor passes such RPCs through unchecked.
 	authorizedInHandler string
+	// stream marks the rule of a streaming RPC, which StreamServerInterceptor
+	// enforces on the stream's first message.
+	stream bool
 }
 
 func rule(extract checkExtractor) rpcRule {
 	return rpcRule{extract: extract}
+}
+
+// streamRule registers a streaming RPC whose first message names what the
+// caller must be allowed to do.
+func streamRule(extract checkExtractor) rpcRule {
+	return rpcRule{extract: extract, stream: true}
 }
 
 // inHandler registers an RPC whose handler authorizes the caller, as how
@@ -270,6 +279,27 @@ var defaultRPCPermissions = map[string]rpcRule{
 	})),
 	ateapi.Control_RevertActor_FullMethodName: rule(checksOf(func(r *ateapi.RevertActorRequest) ([]check, field.ErrorList) {
 		return onActor(RelationCanRevert, r.GetActor(), field.NewPath("actor"))
+	})),
+
+	// ---- Actor execs ----
+	ateapi.ExecService_CreateActorExec_FullMethodName: rule(checksOf(func(r *ateapi.CreateActorExecRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanExec, r.GetActor(), field.NewPath("actor"))
+	})),
+	ateapi.ExecService_ReadActorExecOutput_FullMethodName: streamRule(checksOf(func(r *ateapi.ReadActorExecOutputRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanExec, r.GetActor(), field.NewPath("actor"))
+	})),
+	// The first frame of the stream names the Actor.
+	ateapi.ExecService_WriteActorExecInput_FullMethodName: streamRule(checksOf(func(r *ateapi.WriteActorExecInputRequest) ([]check, field.ErrorList) {
+		if r.GetTarget() == nil {
+			return nil, field.ErrorList{field.Required(field.NewPath("target"), "the first frame names the exec")}
+		}
+		return onActor(RelationCanExec, r.GetTarget().GetActor(), field.NewPath("target", "actor"))
+	})),
+	ateapi.ExecService_WaitActorExec_FullMethodName: rule(checksOf(func(r *ateapi.WaitActorExecRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanExec, r.GetActor(), field.NewPath("actor"))
+	})),
+	ateapi.ExecService_SignalActorExec_FullMethodName: rule(checksOf(func(r *ateapi.SignalActorExecRequest) ([]check, field.ErrorList) {
+		return onActor(RelationCanExec, r.GetActor(), field.NewPath("actor"))
 	})),
 
 	// Actor egress policies.

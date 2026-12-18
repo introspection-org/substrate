@@ -24,6 +24,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/opencontainers/runtime-spec/specs-go"
 	"go.ate.dev/substrate/internal/imagecache"
@@ -120,35 +121,58 @@ func systemMounts() []specs.Mount {
 	}
 }
 
+// process returns the process an actor container starts.
+func process(containerSpec *ateworkerpb.ContainerSpec) *specs.Process {
+	return &specs.Process{
+		User: processUser(containerSpec.GetUser()),
+		Args: containerSpec.GetArgs(),
+		Env:  containerSpec.GetEnv(),
+		Cwd:  cmp.Or(containerSpec.GetCwd(), "/"),
+		Capabilities: &specs.LinuxCapabilities{
+			Bounding:  containerSpec.GetCapabilities(),
+			Effective: containerSpec.GetCapabilities(),
+			Permitted: containerSpec.GetCapabilities(),
+			// Inheritable and Ambient stay empty; capabilities inherit via
+			// Bounding.
+			//
+			// TODO(gvisor.dev/issue/3166): support ambient capabilities
+		},
+		Rlimits: []specs.POSIXRlimit{
+			{
+				Type: "RLIMIT_NOFILE",
+				// NOTE: raised from 1024 because proxy-heavy actors ran out
+				// of sockets; 1048576 is the kernel's default fs.nr_open.
+				Hard: 1048576,
+				Soft: 1048576,
+			},
+		},
+	}
+}
+
+// ExecProcess returns the process of a command started in a running actor
+// container. It runs args with the container's user, working directory,
+// capabilities, and environment. Each env entry, in KEY=VALUE form, replaces
+// the container's variable of the same name.
+func ExecProcess(container *ateworkerpb.Container, args, env []string) *specs.Process {
+	p := process(container.GetContainerSpec())
+	p.Args = args
+	for _, entry := range env {
+		name, _, _ := strings.Cut(entry, "=")
+		p.Env = slices.DeleteFunc(slices.Clone(p.Env), func(have string) bool {
+			haveName, _, _ := strings.Cut(have, "=")
+			return haveName == name
+		})
+		p.Env = append(p.Env, entry)
+	}
+	return p
+}
+
 // Build returns a runtime-neutral OCI spec for an actor container.
 func Build(o Options) *specs.Spec {
 	container := o.Container
 	containerSpec := container.GetContainerSpec()
 	spec := &specs.Spec{
-		Process: &specs.Process{
-			User: processUser(containerSpec.GetUser()),
-			Args: containerSpec.GetArgs(),
-			Env:  containerSpec.GetEnv(),
-			Cwd:  cmp.Or(containerSpec.GetCwd(), "/"),
-			Capabilities: &specs.LinuxCapabilities{
-				Bounding:  containerSpec.GetCapabilities(),
-				Effective: containerSpec.GetCapabilities(),
-				Permitted: containerSpec.GetCapabilities(),
-				// Inheritable and Ambient stay empty; capabilities inherit via
-				// Bounding.
-				//
-				// TODO(gvisor.dev/issue/3166): support ambient capabilities
-			},
-			Rlimits: []specs.POSIXRlimit{
-				{
-					Type: "RLIMIT_NOFILE",
-					// NOTE: raised from 1024 because proxy-heavy actors ran out
-					// of sockets; 1048576 is the kernel's default fs.nr_open.
-					Hard: 1048576,
-					Soft: 1048576,
-				},
-			},
-		},
+		Process: process(containerSpec),
 		Root: &specs.Root{
 			Path:     "rootfs",
 			Readonly: false,

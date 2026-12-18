@@ -114,3 +114,35 @@ func validateSnapshotURI(fldPath *field.Path, uri string) field.ErrorList {
 func ateDeepEqual[T any](a, b T) bool {
 	return resources.DeepEqual(a, b)
 }
+
+// ValidateCreateExecRequest runs the generated validation for req.
+func ValidateCreateExecRequest(ctx context.Context, req *ateletpb.CreateExecRequest) field.ErrorList {
+	return Validate_CreateExecRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
+}
+
+// ValidateReadExecOutputRequest runs the generated validation for req.
+func ValidateReadExecOutputRequest(ctx context.Context, req *ateletpb.ReadExecOutputRequest) field.ErrorList {
+	return Validate_ReadExecOutputRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
+}
+
+// ValidateWriteExecInputRequest runs the generated validation for one frame
+// of the stream.
+func ValidateWriteExecInputRequest(ctx context.Context, req *ateletpb.WriteExecInputRequest) field.ErrorList {
+	return Validate_WriteExecInputRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
+}
+
+// ValidateWaitExecRequest runs the generated validation for req.
+func ValidateWaitExecRequest(ctx context.Context, req *ateletpb.WaitExecRequest) field.ErrorList {
+	return Validate_WaitExecRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
+}
+
+// ValidateSignalExecRequest runs the generated validation for req.
+func ValidateSignalExecRequest(ctx context.Context, req *ateletpb.SignalExecRequest) field.ErrorList {
+	return Validate_SignalExecRequest(ctx, operation.Operation{Type: operation.Create}, nil, req, nil)
+}
+
+// ValidateCustom_ExecInputChunk holds a frame to the rule every hop of the
+// exec path shares through internal/resources.
+func ValidateCustom_ExecInputChunk(_ context.Context, _ operation.Operation, fldPath *field.Path, value, _ *ateletpb.ExecInputChunk) field.ErrorList {
+	return resources.ValidateExecInputChunk(fldPath, value.GetData(), value.GetEof())
+}

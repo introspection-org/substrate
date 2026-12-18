@@ -84,21 +84,52 @@ func serverUnaryInterceptor(ctx context.Context, req any, info *grpc.UnaryServer
 	)
 
 	if err != nil {
-		if st, ok := apierror.FromError(err); ok {
-			if includeDebugInfo && err.Error() != st.Message() {
-				withDetails, detailErr := st.WithDetails(&errdetails.DebugInfo{Detail: err.Error()})
-				if detailErr != nil {
-					slog.WarnContext(ctx, "Failed to attach DebugInfo to gRPC status", slog.Any("err", detailErr))
-				} else {
-					st = withDetails
-				}
-			}
-			return nil, st.Err()
-		}
-		return nil, status.Errorf(codes.Internal, "internal server error: %v", err)
+		return nil, clientError(ctx, err, includeDebugInfo)
 	}
 
 	return resp, err
+}
+
+// clientError returns the status a client of ateapi gets for a handler's
+// error, as NewServerUnaryInterceptor describes.
+func clientError(ctx context.Context, err error, includeDebugInfo bool) error {
+	if st, ok := apierror.FromError(err); ok {
+		if includeDebugInfo && err.Error() != st.Message() {
+			withDetails, detailErr := st.WithDetails(&errdetails.DebugInfo{Detail: err.Error()})
+			if detailErr != nil {
+				slog.WarnContext(ctx, "Failed to attach DebugInfo to gRPC status", slog.Any("err", detailErr))
+			} else {
+				st = withDetails
+			}
+		}
+		return st.Err()
+	}
+	return status.Errorf(codes.Internal, "internal server error: %v", err)
+}
+
+// NewServerStreamInterceptor is NewServerUnaryInterceptor for ateapi's
+// streaming RPCs. It logs the call without its messages, which carry what a
+// command reads and writes.
+func NewServerStreamInterceptor(includeDebugInfo bool) grpc.StreamServerInterceptor {
+	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+		startTime := time.Now()
+		ctx := ss.Context()
+
+		err := handler(srv, ss)
+
+		pInfo, _ := principal.FromContext(ctx)
+		slog.InfoContext(ctx, "Handle streaming RPC",
+			slog.String("method", info.FullMethod),
+			slog.Any("err", err),
+			slog.String("elapsed-time", time.Since(startTime).String()),
+			slog.Any("principal", pInfo),
+		)
+
+		if err != nil {
+			return clientError(ctx, err, includeDebugInfo)
+		}
+		return nil
+	}
 }
 
 // MaxDeadlineUnaryInterceptor returns an interceptor that caps the request context at maxDeadline.
@@ -132,6 +163,26 @@ func InternalServerUnaryInterceptor(ctx context.Context, req any, info *grpc.Una
 	}
 
 	return resp, err
+}
+
+// InternalServerStreamInterceptor is InternalServerUnaryInterceptor for
+// streaming RPCs. It logs the call without its messages.
+func InternalServerStreamInterceptor(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	startTime := time.Now()
+
+	err := handler(srv, ss)
+
+	slog.InfoContext(ss.Context(), "Handle streaming RPC",
+		slog.String("method", info.FullMethod),
+		slog.Any("err", err),
+		slog.String("elapsed-time", time.Since(startTime).String()),
+	)
+
+	if err != nil {
+		st, _ := apierror.FromError(err)
+		return st.Err()
+	}
+	return nil
 }
 
 // respForLog keeps list responses out of the log. A page of a thousand actors

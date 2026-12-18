@@ -16,6 +16,8 @@ package ateinterceptors
 
 import (
 	"context"
+	"errors"
+	"io"
 	"testing"
 
 	"google.golang.org/grpc"
@@ -257,6 +259,90 @@ func TestNewRejectUnknownFieldsUnaryInterceptor(t *testing.T) {
 		}
 		if resp != "handled" {
 			t.Errorf("resp = %v, want %q", resp, "handled")
+		}
+	})
+}
+
+// messageStream is a server stream that receives the messages it was given,
+// in order.
+type messageStream struct {
+	grpc.ServerStream
+	messages []proto.Message
+}
+
+func (s *messageStream) Context() context.Context { return context.Background() }
+
+func (s *messageStream) RecvMsg(m any) error {
+	if len(s.messages) == 0 {
+		return io.EOF
+	}
+	proto.Merge(m.(proto.Message), s.messages[0])
+	s.messages = s.messages[1:]
+	return nil
+}
+
+// A stream is checked message by message, as the handler receives them: the
+// handler runs, and gets the rejection in place of the message.
+func TestNewRejectUnknownFieldsStreamInterceptor(t *testing.T) {
+	info := &grpc.StreamServerInfo{FullMethod: "/test/Method"}
+	// receive reads the stream to its end and returns how many messages
+	// arrived before the first error.
+	receive := func(interceptor grpc.StreamServerInterceptor, info *grpc.StreamServerInfo, messages ...proto.Message) (int, error) {
+		received := 0
+		err := interceptor(nil, &messageStream{messages: messages}, info, func(_ any, ss grpc.ServerStream) error {
+			for {
+				var req ateapi.UpdateActorRequest
+				if err := ss.RecvMsg(&req); err != nil {
+					return err
+				}
+				received++
+			}
+		})
+		return received, err
+	}
+	clean := func() proto.Message {
+		return &ateapi.UpdateActorRequest{Actor: &ateapi.Actor{ActorTemplate: &ateapi.ObjectRef{Name: "tmpl1"}}}
+	}
+	strict := NewRejectUnknownFieldsStreamInterceptor(nil)
+
+	t.Run("clean messages reach the handler", func(t *testing.T) {
+		received, err := receive(strict, info, clean(), clean())
+		if received != 2 || !errors.Is(err, io.EOF) {
+			t.Errorf("received %d messages, then %v, want 2, then EOF", received, err)
+		}
+	})
+
+	t.Run("a message with an unknown field is rejected where it arrives", func(t *testing.T) {
+		received, err := receive(strict, info, clean(), withUnknown(&ateapi.UpdateActorRequest{}, 9999), clean())
+		if received != 1 {
+			t.Errorf("received %d messages, want the one before the unknown field", received)
+		}
+		if got, want := apierror.Code(err), codes.InvalidArgument; got != want {
+			t.Fatalf("status code = %v, want %v (error: %v)", got, want, err)
+		}
+		if got, want := err.Error(), "request: Invalid value: unknown field with protobuf tag 9999"; got != want {
+			t.Errorf("error message = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a skipped field reaches the handler", func(t *testing.T) {
+		skipping := NewRejectUnknownFieldsStreamInterceptor(func(fullMethod string, fd protoreflect.FieldDescriptor) bool {
+			return fullMethod == "/test/Update" && fd.Name() == "status"
+		})
+		message := func() proto.Message {
+			return &ateapi.UpdateActorRequest{
+				Actor: &ateapi.Actor{
+					Status: &ateapi.ActorStatus{
+						WorkerAssignment: withUnknown(&ateapi.WorkerAssignment{}, 9999),
+					},
+				},
+			}
+		}
+		if received, err := receive(skipping, &grpc.StreamServerInfo{FullMethod: "/test/Update"}, message()); received != 1 || !errors.Is(err, io.EOF) {
+			t.Errorf("received %d messages, then %v, want 1, then EOF", received, err)
+		}
+		if _, err := receive(skipping, info, message()); apierror.Code(err) != codes.InvalidArgument {
+			t.Errorf("non-matching method error = %v, want InvalidArgument", err)
 		}
 	})
 }

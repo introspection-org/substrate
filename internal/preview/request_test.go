@@ -113,13 +113,14 @@ type fakeStream struct {
 func (s fakeStream) Context() context.Context { return s.ctx }
 
 func TestStreamServerInterceptor(t *testing.T) {
+	g := NewForTestFake(t, []Gate{"A", "B"}, "A")
 	for _, allowed := range []bool{false, true} {
 		ctx := context.Background()
 		if allowed {
 			ctx = metadata.NewIncomingContext(ctx, metadata.Pairs(Header, "true"))
 		}
 		var got bool
-		err := StreamServerInterceptor(nil, fakeStream{ctx: ctx}, &grpc.StreamServerInfo{}, func(_ any, ss grpc.ServerStream) error {
+		err := g.StreamServerInterceptor(nil)(nil, fakeStream{ctx: ctx}, &grpc.StreamServerInfo{}, func(_ any, ss grpc.ServerStream) error {
 			got = !IsOptedOut(ss.Context())
 			return nil
 		})
@@ -129,6 +130,44 @@ func TestStreamServerInterceptor(t *testing.T) {
 		if got != allowed {
 			t.Errorf("header sent = %v: opted in (!IsOptedOut()) = %v", allowed, got)
 		}
+	}
+}
+
+func TestStreamServerInterceptorMethodGates(t *testing.T) {
+	g := NewForTestFake(t, []Gate{"A", "B"}, "A")
+	methodGates := map[string]Gate{
+		"/test.Svc/GatedByA": "A",
+		"/test.Svc/GatedByB": "B",
+	}
+	for _, tc := range []struct {
+		name     string
+		method   string
+		optIn    bool
+		wantCode codes.Code
+	}{
+		{name: "ungated method, no opt-in", method: "/test.Svc/Ungated", wantCode: codes.OK},
+		{name: "enabled gate, opted in", method: "/test.Svc/GatedByA", optIn: true, wantCode: codes.OK},
+		{name: "enabled gate, no opt-in", method: "/test.Svc/GatedByA", wantCode: codes.FailedPrecondition},
+		{name: "disabled gate, opted in", method: "/test.Svc/GatedByB", optIn: true, wantCode: codes.FailedPrecondition},
+		{name: "disabled gate, no opt-in", method: "/test.Svc/GatedByB", wantCode: codes.FailedPrecondition},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.optIn {
+				ctx = metadata.NewIncomingContext(ctx, metadata.Pairs(Header, "true"))
+			}
+			called := false
+			err := g.StreamServerInterceptor(methodGates)(nil, fakeStream{ctx: ctx}, &grpc.StreamServerInfo{FullMethod: tc.method}, func(any, grpc.ServerStream) error {
+				called = true
+				return nil
+			})
+			if got := apierror.Code(err); got != tc.wantCode {
+				t.Errorf("code = %v, want %v (err: %v)", got, tc.wantCode, err)
+			}
+			if wantCalled := tc.wantCode == codes.OK; called != wantCalled {
+				t.Errorf("handler called = %v, want %v", called, wantCalled)
+			}
+		})
 	}
 }
 
@@ -176,7 +215,7 @@ func TestDialOptions(t *testing.T) {
 	lis := bufconn.Listen(1 << 16)
 	allowed := make(chan bool, 1)
 	srv := grpc.NewServer(
-		grpc.ChainStreamInterceptor(StreamServerInterceptor),
+		grpc.ChainStreamInterceptor(NewForTestFake(t, nil).StreamServerInterceptor(nil)),
 		grpc.UnknownServiceHandler(func(_ any, ss grpc.ServerStream) error {
 			allowed <- !IsOptedOut(ss.Context())
 			return status.Error(codes.Unimplemented, "test")

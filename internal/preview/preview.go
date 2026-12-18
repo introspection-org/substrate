@@ -66,6 +66,9 @@ type GateInfo struct {
 // Gates should always be named in UpperCamelCase.  Please keep this list
 // sorted alphabetically by value.
 const (
+	// GateActorExec controls whether ExecService runs commands in actors.
+	GateActorExec Gate = "ActorExec"
+
 	// GateActorIPv6 controls whether IPv6 is added to actor networks.
 	GateActorIPv6 Gate = "ActorIPv6"
 
@@ -96,6 +99,14 @@ const All = "ALL"
 // hack/update/codegen.sh after changing this map to update
 // docs/reference/preview-gates.md.
 var realGates = map[Gate]GateInfo{
+	GateActorExec: {
+		IntroducedIn: "v1.2",
+		ClientOptIn:  true,
+		Description:  "Runs commands in running actors through `ExecService` (`CreateActorExec`, `ReadActorExecOutput`, `WriteActorExecInput`, `WaitActorExec`, and `SignalActorExec`). Only gVisor actors are served.",
+		Docs: []DocLink{
+			{Title: "ExecService", Path: "api-guide.md#service-substrateateapiv1execservice"},
+		},
+	},
 	GateActorIPv6: {
 		IntroducedIn: "v1.1",
 		Description: "Adds IPv6 to actor networks on workers whose Pods have an IPv6 address (required on IPv6-only clusters). " +

@@ -108,12 +108,12 @@ func TestPreviewMethodGates(t *testing.T) {
 		{
 			name:    "client streaming",
 			methods: []testMethod{{name: "Stream", gate: &ateapi.MethodPreviewGate{Name: known}, clientStreaming: true}},
-			wantErr: "streaming methods",
+			want:    map[string]preview.Gate{"/test.Svc/Stream": preview.Gate(known)},
 		},
 		{
 			name:    "server streaming",
 			methods: []testMethod{{name: "Stream", gate: &ateapi.MethodPreviewGate{Name: known}, serverStreaming: true}},
-			wantErr: "streaming methods",
+			want:    map[string]preview.Gate{"/test.Svc/Stream": preview.Gate(known)},
 		},
 	}
 

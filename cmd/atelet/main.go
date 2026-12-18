@@ -609,6 +609,7 @@ func ateletServerOptions(creds credentials.TransportCredentials) []grpc.ServerOp
 		grpc.Creds(creds),
 		grpc.StatsHandler(otelgrpc.NewServerHandler()),
 		grpc.UnaryInterceptor(ateinterceptors.InternalServerUnaryInterceptor),
+		grpc.StreamInterceptor(ateinterceptors.InternalServerStreamInterceptor),
 	}
 }
 

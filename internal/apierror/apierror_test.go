@@ -323,3 +323,17 @@ func TestTypedNilError(t *testing.T) {
 		t.Errorf("(*Error)(nil).WithCause() = %v, want nil", got)
 	}
 }
+
+func TestRelay(t *testing.T) {
+	if err := Relay(nil); err != nil {
+		t.Errorf("Relay(nil) = %v, want nil", err)
+	}
+	relayed := Relay(status.Error(codes.NotFound, "exec not found"))
+	if s, ok := FromError(relayed); !ok || s.Code() != codes.NotFound || s.Message() != "exec not found" {
+		t.Errorf("Relay of a status = %v, want NotFound with the status's message", relayed)
+	}
+	plain := errors.New("connection reset")
+	if got := Relay(plain); got != plain {
+		t.Errorf("Relay of a plain error = %v, want the error itself", got)
+	}
+}
