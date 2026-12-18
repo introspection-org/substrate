@@ -113,6 +113,11 @@ func (h *tcpHandler) refreshDeadline(ctx context.Context, downstream, upstream n
 func (h *tcpHandler) onConnect(ctx context.Context, downstream net.Conn) {
 	defer downstream.Close()
 
+	if h.dns.synthetic {
+		h.answerRequests(ctx, downstream)
+		return
+	}
+
 	var upstream net.Conn
 	var errs error
 
@@ -155,6 +160,33 @@ func (h *tcpHandler) onConnect(ctx context.Context, downstream net.Conn) {
 		h.processResponses(ctx, client, upstream)
 	}()
 	wg.Wait()
+}
+
+// answerRequests replies to each query on downstream until the actor closes
+// it, sends a query the handler drops, or goes idle. A synthetic relay has no
+// upstream stream.
+func (h *tcpHandler) answerRequests(ctx context.Context, downstream net.Conn) {
+	stop := context.AfterFunc(ctx, func() { _ = downstream.Close() })
+	defer stop()
+
+	for {
+		_ = downstream.SetDeadline(time.Now().Add(h.tcpTimeout))
+		raw, err := protocol.ReadTCPFrame(downstream)
+		if err != nil {
+			return
+		}
+		act := h.dns.onTCPRequest(raw)
+		if act.kind != actionReply {
+			slog.DebugContext(ctx, "dns relay: dropping request and closing stream")
+			return
+		}
+		if err := protocol.WriteTCPFrame(downstream, act.payload); err != nil {
+			if ctx.Err() == nil && !errors.Is(err, net.ErrClosed) {
+				slog.DebugContext(ctx, "dns relay: error on TCP reply", slog.Any("err", err))
+			}
+			return
+		}
+	}
 }
 
 func (h *tcpHandler) processRequests(

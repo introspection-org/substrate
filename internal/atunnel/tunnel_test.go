@@ -329,6 +329,16 @@ func TestStartErrors(t *testing.T) {
 			},
 			wantErr: true,
 		},
+		"no resolvers in synthetic mode": {
+			edit: func(t *testing.T, cfg *Config) {
+				empty := filepath.Join(t.TempDir(), "resolv.conf")
+				if err := os.WriteFile(empty, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				resolvConfPath = empty
+				cfg.DNSEgressPolicy = egresspolicy.DNSEgressPolicySynthetic
+			},
+		},
 		"missing credentials": {
 			edit:    func(t *testing.T, cfg *Config) { cfg.CredentialBundle = filepath.Join(t.TempDir(), "absent.pem") },
 			wantErr: true,

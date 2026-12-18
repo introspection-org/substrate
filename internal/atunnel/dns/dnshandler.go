@@ -63,6 +63,9 @@ type dnsHandler struct {
 	limiter *limiter
 	allow   queryPolicy
 	metrics *metrics
+	// synthetic answers every well-formed query with [syntheticAnswer]
+	// instead of checking allow and forwarding.
+	synthetic bool
 }
 
 func newDNSHandler(pending *pendingRequests, lim *limiter, allow queryPolicy, metrics *metrics) *dnsHandler {
@@ -78,7 +81,7 @@ func newDNSHandler(pending *pendingRequests, lim *limiter, allow queryPolicy, me
 }
 
 // onRequestCommon checks packet structure and policy, returning actionDrop,
-// actionReply (with a synthesized error response), or actionForward (with an
+// actionReply (with a synthesized response), or actionForward (with an
 // uncompressed query) along with the parsed header and canonicalized question.
 func (h *dnsHandler) onRequestCommon(raw []byte) (dnsmessage.Header, dnsmessage.Question, action) {
 	if !protocol.RequestSanityCheck(raw) {
@@ -113,11 +116,18 @@ func (h *dnsHandler) onRequestCommon(raw []byte) (dnsmessage.Header, dnsmessage.
 		return hdr, dnsmessage.Question{}, errReplyAction(hdr, dnsmessage.RCodeNotImplemented, &q)
 	}
 
+	cq := canonicalizeQuestion(q)
+	if h.synthetic {
+		return hdr, dnsmessage.Question{}, action{
+			kind:    actionReply,
+			payload: syntheticAnswer(hdr, q, cq),
+		}
+	}
+
 	// Check with query policy callout. A disallowed name results in an NXDOMAIN.
 	//
 	// Note: NXDOMAIN seems to interact better with application stacks than other
 	// error codes such as REFUSED.
-	cq := canonicalizeQuestion(q)
 	allowed := h.allow(cq)
 	h.metrics.recordQuery(allowed)
 	if !allowed {

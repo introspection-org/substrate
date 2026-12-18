@@ -91,7 +91,7 @@ func RegisterFlags(fs FlagSet) *Config {
 	fs.StringVar(&c.BrokerIdentity, "atunnel-broker-identity", installdefaults.AteletSPIFFEID(installdefaults.SystemNamespace), "SPIFFE identity the node-local atelet must present on the credential broker connection. Override when atelet runs outside the default namespace.")
 	fs.StringVar(&c.EgressListenAddress, "atunnel-egress-listen-address", "0.0.0.0:15001", "Address for transparently intercepted actor egress TCP")
 	fs.StringVar(&c.EgressTrustBundle, "atunnel-egress-trust-bundle", "/run/servicedns.podcert.ate.dev/trust-bundle.pem", "Service DNS trust bundle for the remote egress gateway")
-	fs.StringVar(&c.DNSEgressPolicy, "dns-egress-policy", "", "DNS egress policy enforcement mode (must be "+egresspolicy.DNSEgressPolicyEnforceInAtunnel+")")
+	fs.StringVar(&c.DNSEgressPolicy, "dns-egress-policy", "", "DNS egress policy enforcement mode (must be "+egresspolicy.DNSEgressPolicyModes+")")
 	return c
 }
 
@@ -128,9 +128,14 @@ func Start(ctx context.Context, cfg Config, upstream string, meter metric.Meter)
 		return nil, fmt.Errorf("while parsing atunnel upstream: %w", err)
 	}
 
-	dnsRelay, err := dns.NewRelay(resolvConfPath, meter)
-	if err != nil {
-		return nil, fmt.Errorf("configuring DNS relay: %w", err)
+	var dnsRelay *dns.Relay
+	if cfg.DNSEgressPolicy == egresspolicy.DNSEgressPolicySynthetic {
+		dnsRelay = dns.NewSyntheticRelay()
+	} else {
+		dnsRelay, err = dns.NewRelay(resolvConfPath, meter)
+		if err != nil {
+			return nil, fmt.Errorf("configuring DNS relay: %w", err)
+		}
 	}
 	ateletTLS, err := ateletdial.TLSConfig(cfg.CredentialBundle, cfg.TrustBundle, cfg.BrokerIdentity)
 	if err != nil {

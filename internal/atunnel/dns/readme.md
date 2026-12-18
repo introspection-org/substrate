@@ -77,3 +77,7 @@ UDP and TCP call up to the DNS protocol layer (`golang.org/x/net/dns/dnsmessage`
 - `egressPolicyCheck` adapts the source to the `dnsHandler`'s `queryPolicy` hook, caching the compiled `*evaluator` for the current `*ateletpb.EgressPolicy` pointer and consulting it for every query. Fetching uses the `Server`'s context, so `Stop()` cancels a fetch in progress.
 - `allowQuery` evaluates a single `dnsmessage.Question` against a policy using `evaluator`.
 - `metrics` (`metrics.go`) counts each decision on `ate.dns.queries`, by `ate.dns.decision`.
+
+#### Synthetic answers
+
+`synthetic.go`: with `--dns-egress-policy=synthetic`, `NewSyntheticRelay` builds a `Relay` with no upstreams. `onRequestCommon` validates a query as above and then replies with `syntheticAnswer` instead of checking the egress policy and forwarding. The TCP handler answers on the actor's connection without opening an upstream stream. These queries are not counted on `ate.dns.queries`.

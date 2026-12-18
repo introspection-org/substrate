@@ -49,6 +49,26 @@ within about 5 seconds.
 > the actor's egress policy has a rule for it with
 > `kubectl ate get egress-policy <actor-name> -a <atespace> -o yaml`.
 
+### Synthetic DNS answers
+
+With `--dns-egress-policy=synthetic` on `ate-controller`, the DNS relay
+forwards no query and reads no egress policy. It answers every `A` query with
+`198.18.0.1` and a TTL of 10 seconds, and every other query type with no
+records. `localhost` names get loopback addresses. The actor's connection to
+`198.18.0.1` is redirected to atunnel like any other, so the PEP decides on the
+SNI or `Host` of the request and is the only place a name is checked.
+
+Use it with a PEP that routes by name, such as one that serves names no
+resolver knows. The costs:
+
+* A name the PEP refuses still resolves. The actor sees the PEP's refusal
+  instead of a resolver failure.
+* Lookups other than `A`, such as `TXT`, `SRV`, and `HTTPS`, return no records.
+* A client that rejects non-public addresses, such as an SSRF guard, rejects
+  the answer.
+* A protocol that carries no SNI or `Host` gives the PEP no name to decide on.
+* `198.18.0.0/15` must not hold real destinations of the actors.
+
 The egress gateway caches each actor's policy for `--egress-policy-cache-ttl`
 (10s by default). A policy change applies to new requests and connections at
 the gateway within that time.
@@ -78,7 +98,7 @@ cannot reach the collector until the actor has an `http` egress rule for it. See
 | any | gRPC, cleartext or over TLS | Supported under `http` and `https` rules, unary and streaming. | atunnel -> egress gateway -> origin | The call fails with `PERMISSION_DENIED`. For TLS whose SNI matches no `https` or `tls_passthrough` rule, it fails with `UNAVAILABLE`. |
 | any | Other HTTP upgrades | Blocked. An `h2c` upgrade offer is ignored, and the request is served over HTTP/1.1. | atunnel -> egress gateway | `403 Forbidden` |
 | any | Standard HTTP(S) CONNECT (forward-proxy tunnel) | Blocked | atunnel -> egress gateway | `403 Forbidden` |
-| 53 | DNS to the sandbox's gateway | Allowed for hostnames matching the actor's egress policy | sandbox DNS relay -> worker pod's resolvers | `NXDOMAIN` |
+| 53 | DNS to the sandbox's gateway | Allowed for hostnames matching the actor's egress policy. With [synthetic DNS answers](#synthetic-dns-answers), answered by the relay. | sandbox DNS relay -> worker pod's resolvers | `NXDOMAIN` |
 | any | Any other TCP | Blocked | atunnel -> egress gateway | A client that sends first gets `400 Bad Request` before the connection closes. If the client waits for the server to speak first, the connection closes after about 1 second with no data. Only the gateway logs the refusal. |
 
 See [Refusal responses and policy changes](#refusal-responses-and-policy-changes)
@@ -106,7 +126,7 @@ Credential effects apply to the handshake.
 
 | Port | Traffic | Behavior | Path | What the actor sees when refused |
 | :---- | :---- | :---- | :---- | :---- |
-| 53 | DNS to the sandbox's gateway | Allowed for hostnames matching the actor's egress policy | sandbox DNS relay -> worker pod's resolvers | `NXDOMAIN` |
+| 53 | DNS to the sandbox's gateway | Allowed for hostnames matching the actor's egress policy. With [synthetic DNS answers](#synthetic-dns-answers), answered by the relay. | sandbox DNS relay -> worker pod's resolvers | `NXDOMAIN` |
 | any other | Any other UDP | Blocked | n/a | ICMP destination unreachable. |
 
 ## Other protocols
